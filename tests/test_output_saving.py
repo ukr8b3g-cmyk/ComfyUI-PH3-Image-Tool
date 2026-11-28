@@ -9,6 +9,7 @@ class OutputTests(unittest.TestCase):
   self.assertEqual(o.options({}),{'enabled':True,'directory':'','quality':80})
   for name in ['../outside','D:/outside','/outside','a/../b','a//b']:
    with self.assertRaises(Exception):o.options({'save_image_directory':name})
+   self.assertEqual(o.options({'save_image_directory':name,'save_generated_images':False})['directory'],'')
  def test_final_result_saves_webp_without_save_image_node_and_keeps_alpha(self):
   for enabled in [True,False]:
    with tempfile.TemporaryDirectory() as t:
@@ -25,8 +26,11 @@ class OutputTests(unittest.TestCase):
   with tempfile.TemporaryDirectory() as t:
    store=storage.Store(Path(t)/'store');rec=store.create(document(8,8));blocked=Path(t)/'blocked';blocked.write_text('keep')
    job=store.create_job(rec['id'],{'mode':'full','region':[0,0,8,8],'output_save':{'enabled':True,'directory':'','quality':80}})
-   with patch.dict(sys.modules,{'folder_paths':types.SimpleNamespace(get_output_directory=lambda:str(blocked))}):
-    with self.assertRaises(Exception):generation.capture_images(store,job['id'],[Image.new('RGB',(8,8))])
+   with patch.dict(sys.modules,{'folder_paths':types.SimpleNamespace(get_output_directory=lambda:str(blocked))}), patch.object(store,'_json',wraps=store._json) as writes:
+    captured=generation.capture_images(store,job['id'],[Image.new('RGB',(8,8))])
+   writes.assert_called_once()
+   self.assertEqual(captured['status'],'succeeded')
+   self.assertIn('save failed',writes.call_args.args[1]['error'])
    done=store.job(job['id']);self.assertEqual(done['status'],'succeeded');self.assertEqual(len(done['results']),1);self.assertIn('save failed',done['error'])
    self.assertEqual(blocked.read_text(),'keep')
  def test_selection_auto_save_writes_full_canvas_with_placed_result(self):

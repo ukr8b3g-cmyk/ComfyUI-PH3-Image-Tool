@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.3 — 2026-11-28
+
+- Add InSPyReNet and prompt for missing models after selecting an AI cutout method.
+- Preserve generation candidates and show WebP save failures in Generate and History.
+- Add scope labels, remove and fill, before comparison, candidate actions and supported model offloading.
+- See [release notes and validation](docs/releases/v0.9.3.md).
+
 ## 0.9.2 — 2026-11-18
 
 - Adjust the inward feather and edge color match of saved selection edits without regenerating. Fix old candidates cropped exactly to the selection and retain adjustment data in portable projects.

@@ -186,6 +186,9 @@ def validate_document(value):
         raise ToolError("INVALID_MODEL_ENGINE", "Unknown image model engine")
     number(settings.get("ph3_lora_strength", 1.0), -10, 10, "P-H3 LoRA strength")
     extra_loras(settings)
+    for key in ('unload_on_switch', 'unload_after_generation'):
+        if key in settings and not isinstance(settings[key], bool):
+            raise ToolError('INVALID_SETTING', 'Expected a checkbox value for ' + key)
     if settings.get("locale_mode","auto") not in {"auto","ja","en"}:raise ToolError("INVALID_LOCALE","Invalid language preference")
     from .output_saving import options as output_options
     output_options(settings)

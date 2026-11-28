@@ -6,9 +6,9 @@ from .schema import ToolError
 def options(settings):
     enabled=settings.get('save_generated_images',True)
     directory=settings.get('save_image_directory','')
-    if not isinstance(enabled,bool) or not isinstance(directory,str) or len(directory)>200:
+    if not isinstance(enabled,bool) or not isinstance(directory,str) or (enabled and len(directory)>200):
         raise ToolError('INVALID_OUTPUT','Invalid image output settings')
-    directory=directory.strip().replace('\\','/')
+    directory=directory.strip().replace('\\','/') if enabled else ''
     if directory and (directory.startswith('/') or any(p in ('','.','..') for p in directory.split('/')) or re.search(r'[:<>"|?*\x00-\x1f]',directory)):
         raise ToolError('INVALID_OUTPUT','Use a subfolder under ComfyUI output, without absolute paths or ..')
     quality=settings.get('export_quality',.8)

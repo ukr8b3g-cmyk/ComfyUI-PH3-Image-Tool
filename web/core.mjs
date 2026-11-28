@@ -183,14 +183,17 @@ export function suggestInstalledPH3Models(settings, catalog, workflowModels) {
     const available = Array.isArray(catalog?.[category]) ? catalog[category] : [];
     const saved = next[field];
     if (saved) {
-      if (!native || field !== 'h3_image_clip_name' || available.includes(saved) || !preferences[field].includes(baseName(saved))) continue;
-      // Recover a missing stock encoder only when there is one unambiguous replacement.
+      if (available.includes(saved)) continue;
       const relocated = available.filter(item => baseName(item) === baseName(saved));
-      const matches = relocated.length ? relocated : available.filter(item => preferences[field].includes(baseName(item)));
-      if (matches.length === 1) { next[field] = matches[0]; selected.push(field); }
+      if (relocated.length === 1) { next[field] = relocated[0]; selected.push(field); }
+      else if (!relocated.length && native && field === 'h3_image_clip_name' && preferences[field].includes(baseName(saved))) {
+        const matches = available.filter(item => preferences[field].includes(baseName(item)));
+        if (matches.length === 1) { next[field] = matches[0]; selected.push(field); }
+      }
       continue;
     }
     const requested = workflowModels?.[field];
+    if (requested && available.includes(requested)) { next[field]=requested; selected.push(field); continue; }
     const names = [...(preferences[field] || [])];
     if (typeof requested === 'string' && requested) names.unshift(baseName(requested));
     for (const name of names) {

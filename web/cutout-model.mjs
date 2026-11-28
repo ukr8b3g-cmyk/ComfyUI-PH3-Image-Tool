@@ -1,12 +1,14 @@
 // The caller owns the once-per-dialog prompt; no download without a positive answer.
-export async function ensureCutoutModel({client,catalog,confirmDownload,onStatus,tr}){
- if(catalog.cutout?.model_available)return true;
+export async function ensureCutoutModel({client,catalog,method='isnet',confirmDownload,onStatus,tr}){
+ const flag=method==='inspyrenet'?'inspyrenet_available':'model_available';
+ if(catalog.cutout?.[flag])return true;
  if(!catalog.cutout?.onnx_available)return false;
- if(!await confirmDownload(tr('isnetDownloadConfirm')))return false;
- onStatus(tr('isnetDownloading'));
+ if(!await confirmDownload(tr(method+'DownloadConfirm')))return false;
+ onStatus(tr(method+'Downloading'));
  let result;
- try{result=await client.post('/cutout/model/download',{confirmed:true});}
+ const body=method==='isnet'?{confirmed:true}:{confirmed:true,method};
+ try{result=await client.post('/cutout/model/download',body);}
  catch(error){if(/404|not found/i.test(error.message))throw Error(tr('isnetRestart'));throw error;}
- if(!result.model_available)throw Error(tr('isnetDownloadFailed'));
- catalog.cutout.model_available=true;onStatus(tr('isnetDownloadReady'));return true;
+ if(!result.model_available)throw Error(tr(method+'DownloadFailed'));
+ catalog.cutout[flag]=true;onStatus(tr(method+'DownloadReady'));return true;
 }

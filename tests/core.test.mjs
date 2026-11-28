@@ -52,6 +52,14 @@ test('first use selects unambiguous installed P-H3 model variants only',async()=
   assert.deepEqual(ph3ModelReadiness(result.settings,catalog),{missing:[],ready:true});
   assert.equal(suggestInstalledPH3Models({unet_name:'user-choice'},catalog).settings.unet_name,'user-choice');
 });
+test('a moved file is resolved by name only when unique and an exact workflow path wins',async()=>{
+  const {suggestInstalledPH3Models}=await import('../web/core.mjs');
+  const choose=(files,saved,requested)=>suggestInstalledPH3Models({unet_name:saved},{diffusion_models:files},{unet_name:requested}).settings.unet_name;
+  assert.equal(choose(['new/custom.safetensors'],'old/custom.safetensors'),'new/custom.safetensors');
+  const both=['a/custom.safetensors','b/custom.safetensors'];
+  assert.equal(choose(both,'old/custom.safetensors'),'old/custom.safetensors');
+  assert.equal(choose(both,'',both[1]),both[1]);
+});
 test('ambiguous duplicate model names are never silently chosen',async()=>{
   const {suggestInstalledPH3Models,ph3ModelReadiness}=await import('../web/core.mjs');
   const catalog={diffusion_models:['a/minimax_h3_fl2va_pruned_int8_convrot.safetensors','b/minimax_h3_fl2va_pruned_int8_convrot.safetensors'],text_encoders:[],vae:[],loras:[]};

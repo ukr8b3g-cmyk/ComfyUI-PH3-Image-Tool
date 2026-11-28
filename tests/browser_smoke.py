@@ -44,7 +44,7 @@ class Harness:
             elif op=='deleteQueued':value={}
             elif op=='archive':binary=store.export(path)
             elif op=='encode':binary=exporting.encode_image(store.image(data['asset']),data)[0]
-            elif path=='/capabilities':value={**self.models,'storage':str(store.root),'selection_reblend':True,'version':load('runtime').TOOL_VERSION}
+            elif path=='/capabilities':value={**self.models,'storage':str(store.root),'selection_reblend':True,'image_variants':True,'version':load('runtime').TOOL_VERSION}
             elif path=='/selection/reblend':
                 blend=load('selection_blend').reblend(store,data)
                 if data.get('preview'):binary=blend

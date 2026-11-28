@@ -2,8 +2,9 @@
 from functools import lru_cache
 from pathlib import Path
 from .storage import Store
+from .cutout_model import MODELS as CUTOUT_MODELS
 
-TOOL_VERSION = "0.9.2"
+TOOL_VERSION = "0.9.3"
 
 @lru_cache(maxsize=1)
 def get_store():
@@ -29,8 +30,10 @@ def model_catalog():
     result["native_image_missing_nodes"] = [name for name in NATIVE_NODES if name not in nodes.NODE_CLASS_MAPPINGS]
     result["enhancer_available"] = "TextGenerateV2" in nodes.NODE_CLASS_MAPPINGS
     result["native_enhancer_available"] = result["enhancer_available"] and "JsonExtractString" in nodes.NODE_CLASS_MAPPINGS
-    path = Path(folder_paths.models_dir) / "rembg" / "isnet-general-use.onnx"
-    result["cutout"] = {"onnx_available": onnx_available(), "model_available": path.is_file(),
-                         "model": "isnet-general-use.onnx", "network_downloads": False, "download_on_confirmation": True}
+    cutout_dir = Path(folder_paths.models_dir) / "rembg"
+    isnet_name = CUTOUT_MODELS["isnet"].filename
+    result["cutout"] = {"onnx_available": onnx_available(), "model_available": (cutout_dir / isnet_name).is_file(),
+                         "inspyrenet_available": (cutout_dir / CUTOUT_MODELS["inspyrenet"].filename).is_file(),
+                         "model": isnet_name, "network_downloads": False, "download_on_confirmation": True}
     result["storage"] = str(get_store().root)
     return result

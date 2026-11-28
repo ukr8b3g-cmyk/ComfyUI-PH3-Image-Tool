@@ -1,4 +1,4 @@
-import {ensureCutoutModel} from './cutout-model.mjs?v=01bc95baa1764cb1';
+import {ensureCutoutModel} from './cutout-model.mjs?v=0fa2b90ba262c881';
 import {canvas,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=01bc95baa1764cb1';
 import {maskBounds} from './selection.mjs?v=01bc95baa1764cb1';
 import {COMIC_DEFAULTS,COMIC_STYLES,comicAsync,processComic} from './comic-engine.mjs?v=01bc95baa1764cb1';
@@ -20,8 +20,9 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
  // Each opening starts with Auto; manual edits refine its immutable base.
  if(action!=='comic')method='auto';
  let regions=[],regionMode='add',selectionAction='remove',applying=false;
- let modelPrompted=false,modelPending=null;
- let aiAvailable=!!(catalog?.cutout?.onnx_available&&catalog?.cutout?.model_available);
+ const pendingModels=new Map();
+ const modelReady=name=>!!(catalog?.cutout?.onnx_available&&catalog.cutout[name==='inspyrenet'?'inspyrenet_available':'model_available']);
+ const autoModel=()=>modelReady('isnet')?'isnet':modelReady('inspyrenet')?'inspyrenet':null;
  let edge={width:1,amount:0,defringe:false,matte:'none',shrink:0,feather:0,...doc.settings.cutout_edge};
  let methodSelect=null,modelNote=null;
  const bgCache=new Map(),after=el('canvas','ph3-process-canvas'),before=el('canvas','ph3-process-canvas'),note=el('p','ph3-small');
@@ -52,9 +53,10 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
   function syncRanges(){for(const[key,group]of ranges)for(const i of group.querySelectorAll('input')){i.value=parameters[key];i.disabled=legacy&&key!=='strength';}}
   syncRanges();grid.querySelectorAll('button').forEach(b=>b.classList.toggle('active',!legacy&&b.dataset.preset===preset));
  }else{
-  methodSelect=select('cutoutMethod',[['auto',tr('autoMethod')],['color',tr('colorMethod')],['selection',tr('selectionMethod')],['isnet',tr('aiMethod')]],method,value=>{method=value;});
+  methodSelect=select('cutoutMethod',[['auto',tr('autoMethod')],['color',tr('colorMethod')],['selection',tr('selectionMethod')],['isnet',tr('aiMethod')],['inspyrenet',tr('inspyrenetMethod')]],method,value=>{method=value;updateModelNote();});
   if(!catalog?.cutout?.onnx_available)methodSelect.querySelector('[value=isnet]').disabled=true;
-  modelNote=el('p','ph3-small',tr(aiAvailable?'cutoutAutoAI':'isnetMissing'));controls.append(modelNote);
+  methodSelect.querySelector('[value=inspyrenet]').disabled=!catalog?.cutout?.onnx_available||catalog.cutout.inspyrenet_available===undefined;
+  modelNote=el('p','ph3-small');controls.append(modelNote);updateModelNote();
   controls.append(el('p','ph3-small',tr('clickRegions')));
   select('regionMode',[['add',tr('regionAdd')],['restore',tr('regionRestore')],['replace',tr('regionReplace')]],regionMode,v=>regionMode=v);
   select('selectionAction',[['remove',tr('removeSelected')],['keep',tr('keepSelected')]],selectionAction,v=>selectionAction=v);
@@ -73,21 +75,39 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
   transparentResult=check('cutoutCanvasTransparent',true,()=>{});
  }
  note.textContent=tr('processingNote');
+ function updateModelNote(){
+  const model=autoModel();
+  const key=method==='auto'?(model==='isnet'?'cutoutAutoAI':model==='inspyrenet'?'cutoutAutoInspyrenet':'cutoutAutoColor'):
+    (method==='isnet'||method==='inspyrenet')&&!modelReady(method)?method+'Missing':null;
+  modelNote.textContent=key?tr(key):'';
+  modelNote.hidden=!key;
+ }
+ function confirmModelDownload(message){
+  return new Promise(resolve=>{
+   const dialog=modal(tr('downloadModel'),{maximizable:false});
+   const prompt=el('p','ph3-small',message);prompt.style.whiteSpace='pre-line';dialog.body.append(prompt);
+   const yes=el('button','primary',tr('downloadModel'));
+   yes.onclick=()=>{resolve(true);dialog.finish();};dialog.actions.prepend(yes);
+   dialog.box.addEventListener('ph3-close',()=>resolve(false),{once:true});
+  });
+ }
  async function originalUpload(){if(!sourceInfo)sourceInfo=await client.upload(await toBlob(source));return sourceInfo;}
  async function backgroundBase(explicit=false){
-  if((method==='auto'||method==='isnet')&&!aiAvailable&&catalog?.cutout?.onnx_available&&(!modelPrompted||method==='isnet')){
-   modelPrompted=true;refresh.disabled=true;
-   try{modelPending??=ensureCutoutModel({client,catalog,confirmDownload:message=>new Promise(resolve=>{const dialog=modal(tr('downloadModel'),{maximizable:false});dialog.body.append(el('p','ph3-small',message));dialog.body.lastChild.style.whiteSpace='pre-line';const yes=el('button','primary',tr('downloadModel'));yes.onclick=()=>{resolve(true);dialog.finish();};dialog.actions.prepend(yes);dialog.box.addEventListener('ph3-close',()=>resolve(false),{once:true});}),onStatus:message=>{resultLabel.textContent=message;},tr});aiAvailable=await modelPending;}
-   finally{modelPending=null;if(!closed)refresh.disabled=false;}
-   if(closed)throw new DOMException('Closed','AbortError');
-   modelNote.textContent=tr(aiAvailable?'cutoutAutoAI':'isnetMissing');
-   if(!aiAvailable&&method==='isnet'){method='auto';methodSelect.value='auto';}
-  }
-  if(method==='auto'||method==='isnet'){
-   const useAI=method==='isnet'||aiAvailable,key=useAI?'auto:isnet':'auto:color:'+tolerance;
-   if(method==='isnet'&&!explicit&&!bgCache.has(key))throw Error(tr('aiPreviewExplicit'));
+  if(method==='auto'||method==='isnet'||method==='inspyrenet'){
+   const selected=method,name=selected==='auto'?autoModel():selected;
+   const key=name?'ai:'+name:'auto:color:'+tolerance;
+   if(selected!=='auto'&&!explicit&&!bgCache.has(key))return null;
+   if(name&&!modelReady(name)){
+    if(!pendingModels.has(name)){
+     pendingModels.set(name,ensureCutoutModel({client,catalog,method:name,confirmDownload:confirmModelDownload,onStatus:message=>{if(!closed&&method===selected)resultLabel.textContent=message;},tr}).finally(()=>pendingModels.delete(name)));
+    }
+    await pendingModels.get(name);
+    if(closed||method!==selected)throw new DOMException('Selection changed','AbortError');
+    updateModelNote();
+    if(!modelReady(name))return null;
+   }
    if(!bgCache.has(key)){
-    const promise=useAI?(async()=>{const info=await originalUpload();const result=await client.post('/process',{action:'remove_background',asset:info.asset,method:'isnet'});return cache.get(result.asset);})():Promise.resolve(fromData(autoColorCutout(data(source),tolerance)));
+    const promise=name?(async()=>{const info=await originalUpload();const result=await client.post('/process',{action:'remove_background',asset:info.asset,method:name});return cache.get(result.asset);})():Promise.resolve(fromData(autoColorCutout(data(source),tolerance)));
     bgCache.set(key,promise);promise.catch(()=>{if(bgCache.get(key)===promise)bgCache.delete(key);});
     if(bgCache.size>6)bgCache.delete(bgCache.keys().next().value);
    }
@@ -96,7 +116,6 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
   const sourceInfo=await originalUpload(),payload={action:'remove_background',asset:sourceInfo.asset,method,tolerance,seed,regions:regions.map(r=>({...r,seed:[...r.seed]})),selection_action:selectionAction};
   if(method==='selection'){if(!maskBounds(selection,doc.width,doc.height))throw Error(tr('requireSelection'));if(!maskInfo)maskInfo=await client.upload(await toBlob(layerSelectionMask(layer,selection,doc.width,doc.height,source.width,source.height)));payload.mask_asset=maskInfo.asset;}
   const key=JSON.stringify(payload);if(bgCache.has(key))return await bgCache.get(key);
-  if(method==='isnet'&&!explicit)throw Error(tr('aiPreviewExplicit'));
   const promise=client.post('/process',payload).then(info=>cache.get(info.asset));bgCache.set(key,promise);if(bgCache.size>6)bgCache.delete(bgCache.keys().next().value);
   try{return await promise;}catch(error){bgCache.delete(key);throw error;}
  }
@@ -105,18 +124,26 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
    if(legacy){const input=full?await originalUpload():(previewInfo??=await client.upload(await toBlob(previewSource)));const result=await client.post('/process',{action:'comic',asset:input.asset,preset,strength:parameters.strength});return scaled(await cache.get(result.asset),full?Math.max(source.width,source.height):640);}
    return fromData(await comicAsync(full?data(source):sourceData,parameters,{signal}));
   }
-  const base=await backgroundBase(explicit),image=scaled(base,full?Math.max(source.width,source.height):640),factor=image.width/source.width;
+  const base=await backgroundBase(explicit);
+  if(!base)return null;
+  const image=scaled(base,full?Math.max(source.width,source.height):640),factor=image.width/source.width;
   // Mask refinement widths are native pixels; reduced previews use proportional widths.
   const config={...edge,width:Math.max(1,Math.round(edge.width*factor)),shrink:Math.round(edge.shrink*factor),feather:Math.round(edge.feather*factor)};
   return fromData(await cutoutAsync(data(image),config,{signal}));
  }
  async function renderPreview(explicit=false){
   const serial=++sequence;controller?.abort();controller=new AbortController();apply.disabled=true;resultLabel.textContent=tr('working');resultLabel.classList.remove('error');
-  const output=await calculate(false,explicit,controller.signal);if(closed||serial!==sequence)return;
-  after.width=output.width;after.height=output.height;after.getContext('2d').drawImage(output,0,0);latest=serial;apply.disabled=false;resultLabel.textContent=tr('previewReady');
+  let output;
+  try{output=await calculate(false,explicit,controller.signal);}
+  catch(error){if(closed||serial!==sequence)return;throw error;}
+  if(closed||serial!==sequence)return;
+  const shown=output||previewSource;
+  after.width=shown.width;after.height=shown.height;after.getContext('2d').drawImage(shown,0,0);
+  if(!output){resultLabel.textContent=tr('aiPreviewExplicit');return;}
+  latest=serial;apply.disabled=false;resultLabel.textContent=tr('previewReady');
  }
  apply.onclick=async()=>{if(closed||latest!==sequence)return;applying=true;clearTimeout(timer);const serial=sequence;controller?.abort();controller=new AbortController();apply.disabled=refresh.disabled=true;for(const c of controls.querySelectorAll('input,select,button'))c.disabled=true;resultLabel.textContent=tr('processingFull');
-  try{const out=await calculate(true,true,controller.signal);if(closed||serial!==sequence)return;const info=await client.upload(await toBlob(out));if(closed||serial!==sequence)return;
+  try{const out=await calculate(true,true,controller.signal);if(closed||serial!==sequence)return;if(!out)throw Error(tr('aiPreviewExplicit'));const info=await client.upload(await toBlob(out));if(closed||serial!==sequence)return;
    const settings=action==='comic'?{comic_settings:{...parameters},comic_preset:preset}:{background_method:method,background_tolerance:tolerance,cutout_edge:{...edge}};
    const sourceAsset=(await originalUpload()).asset;if(closed||serial!==sequence)return;
    await onApply(info,{action,preset,settings,transparent:transparentResult?.checked,source_asset:sourceAsset});if(!closed)finish();

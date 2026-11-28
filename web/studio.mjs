@@ -1,6 +1,7 @@
 import {commandState} from './command-state.mjs?v=8c89be95daadb8f3';
 import {capturePixels,erasedMask,CLIPBOARD_LIMIT} from './pixel-clipboard.mjs?v=01bc95baa1764cb1';
-import {historySelection,CANVAS_BACKGROUND_LAYER,hasGenerationSource,resolveGenerationMode} from './core.mjs?v=10bbb41f4998859d';
+import {historySelection,CANVAS_BACKGROUND_LAYER,hasGenerationSource,resolveGenerationMode,imageInsertionIndex,isDecorationLayer} from './core.mjs?v=86c0884401bb0c59';
+import {candidatePreview} from './candidate-preview.mjs?v=94a969568532cb1e';
 import {reconcileJob} from './job-presence.mjs?v=01bc95baa1764cb1';
 import {editableRetouch,bakeRetouch} from './edit-provenance.mjs?v=01bc95baa1764cb1';
 import {actionTone,brushShortcut,draggedBrush} from './ui-controls.mjs?v=01bc95baa1764cb1';
@@ -17,18 +18,18 @@ import {cancelGeneration,confirmStopped} from './job-cancel.mjs?v=01bc95baa1764c
 import {editorShortcut} from './shortcuts.mjs?v=01bc95baa1764cb1';
 import {STAMP_ASSETS} from './source-assets.mjs?v=01bc95baa1764cb1';
 import {groupFonts,loadFont,prepareFonts} from './source-fonts.mjs?v=01bc95baa1764cb1';
-import {ensureLayerCapacity,moveLayerRelative,clone,uid,makeLayer,History,checkSize,checkNewSize,hitLayer,localPoint,worldPoint,candidateMatches,layerFromCandidate,addLetteringLayer,reorder,randomSeed,safeSeed,insertImageLayer,setPromptValue,suggestInstalledPH3Models,ph3ModelReadiness,imageModelMissingNodes,NATIVE_IMAGE} from './core.mjs?v=10bbb41f4998859d';
+import {ensureLayerCapacity,moveLayerRelative,clone,uid,makeLayer,History,checkSize,checkNewSize,hitLayer,localPoint,worldPoint,candidateMatches,layerFromCandidate,addLetteringLayer,reorder,randomSeed,safeSeed,insertImageLayer,setPromptValue,suggestInstalledPH3Models,ph3ModelReadiness,imageModelMissingNodes,NATIVE_IMAGE} from './core.mjs?v=86c0884401bb0c59';
 import {selectionBoundary,floodSelect,colorRangeMask,featherMask,selectionOperation,combineMasks,rectangleMask,ellipseMask,polygonMask,strokeMask,invertMask,maskBounds,maskCanvas,readMask} from './selection.mjs?v=01bc95baa1764cb1';
 import {RasterCache,imageRasterKey,previewRasterKey,modifiedRaster,canvas,drawDocument,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=01bc95baa1764cb1';
 import {BACKGROUND_PATTERNS,newBackgroundPattern,drawCanvasBackground} from './canvas-background.mjs?v=01bc95baa1764cb1';
 import {BUBBLES,SFX,SYMBOLS,FRAMES,COMIC,SPEEDS,TEXT_STYLES} from './presets.mjs?v=01bc95baa1764cb1';
-import {t,nativeReferenceError} from './i18n.mjs?v=24cf01d154f42260';
+import {t,nativeReferenceError} from './i18n.mjs?v=31e53be3a61acf19';
 import {toScreen,toDocument,anchoredView,fitView,wheelPixels,visibleHandlePoints,resizeLayer} from './viewport.mjs?v=01bc95baa1764cb1';
 import {icon,presetOptions,presetThumbnail,layerThumbnail} from './graphics.mjs?v=01bc95baa1764cb1';
-import {openProcessing} from './processing-ui.mjs?v=01bc95baa1764cb1';
+import {openProcessing} from './processing-ui.mjs?v=ea48ccf0c1913607';
 import {openSelectionBlend} from './selection-blend-ui.mjs?v=91648bd1838386b0';
 import {openManga} from './manga-ui.mjs?v=01bc95baa1764cb1';
-import {addMangaLayers} from './manga-core.mjs?v=01bc95baa1764cb1';
+import {addMangaLayers} from './manga-core.mjs?v=86c0884401bb0c59';
 
 const styleURL=new URL('./style.css'+new URL(import.meta.url).search,import.meta.url).href;
 const GENERATION_MODE_LABELS={auto:'generationAuto',selection:'partial',full:'full',new:'newImage'};
@@ -64,6 +65,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   let closed=false,detached=false,busy=0,gesture=null,selection=new Uint8ClampedArray(doc.width*doc.height),rasters=new Map();
   let renderToken=0,pollTimer=null,draftTimer=null,selectionEpoch=0,pan=null,space=false,bgSeed=null;
   let jobs=[],currentJobs=new Map(),activeTab='generate',catalog=null,selectionRaster=null,selectionEdge=null;
+  let results=[],selectedResult=null,canvasComparison=null;
   const history=new History(doc.settings.history_limit||40),cache=new RasterCache(k=>client.assetURL(k)),abort=new AbortController();
   const events={signal:abort.signal};
   const localeTimer=setInterval(()=>{if(!closed&&(doc.settings.locale_mode||'auto')==='auto'&&localePreference(doc.settings,hostLanguage())!==doc.settings.locale){syncLocale();localize();}},1000);abort.signal.addEventListener('abort',()=>clearInterval(localeTimer),{once:true});const textMeasure=canvas(1,1).getContext('2d');
@@ -86,13 +88,39 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   const nativeLabels={ph3ComicFilter:'nativeComicFilter',mangaGenerate:'nativeMangaGenerate'};
   const tr=key=>t(doc.settings.locale||'ja',doc.settings.model_engine===NATIVE_IMAGE?(nativeLabels[key]||key):key);
   const shared=sharedProgress({home:top,tr}),progressHome=el('span','ph3-spacer ph3-progress-anchor');
-  let progressJob=null,progressUnsubscribe=null;
+  let progressJob=null,progressUnsubscribe=null,panelPromptId=null;
   abort.signal.addEventListener('abort',()=>progressUnsubscribe?.(),{once:true});
   const status=(text,error=false)=>{statusNode.textContent=text;statusNode.title=text;statusNode.classList.toggle('error',error);};
   function button(key,fn,cls=''){const b=el('button',cls);const tone=actionTone(key);if(tone)b.dataset.tone=tone;b.append(icon(key),el('span','ph3-button-label',tr(key)));b.setAttribute('aria-label',tr(key));b.title=tr(key+'Help')===key+'Help'?tr(key):tr(key+'Help');b.type='button';b.dataset.i18n=key;setCommandState(b);if(fn)b.addEventListener('click',()=>{if(busy)return;Promise.resolve().then(fn).catch(fail);},events);return b;}
   function fail(error){console.error('[PH3 Image Tool]',error);status(`${tr('error')}: ${error.message||error}`,true);}
+  function generationMessage(text,error=false){
+    if(error&&text.includes('Prompt upsampler returned empty or oversized text'))text=tr('enhancerOutputError');
+    genError.textContent=text;
+    genError.hidden=!text;
+    genError.classList.toggle('warn',error);
+    genError.setAttribute('role',error?'alert':'status');
+  }
+  function generationFailure(error){
+    const message=error.code==='INVALID_OUTPUT'?tr('invalidSubfolder'):
+      error.code==='OUTPUT_LOCATION_MISSING'?tr('outputMissing'):error.message||String(error);
+    generationMessage(message,true);fail(error);
+  }
+  function outputSaveWarning(job){
+    const prefix='Image output save failed: ';
+    return job.status==='succeeded'&&job.error?.startsWith(prefix)
+      ?tr('outputCopyFailed')+' '+job.error.slice(prefix.length):'';
+  }
+  async function submitFromPanel(mode=null,extra={}){
+    panelPromptId=null;
+    generationMessage(tr('preparingGeneration'));
+    try{
+      const job=await generate(mode,extra);
+      if(job){panelPromptId=job.prompt_id;updateSharedProgress();}
+      return job;
+    }catch(error){generationFailure(error);}
+  }
   function labelElement(tag,cls,key){const n=el(tag,cls,tr(key));n.dataset.i18n=key;return n;}
-  function localize(){syncLocale();root.dataset.theme=doc.settings.theme||'dark';root.lang=doc.settings.locale||'ja';root.querySelectorAll('[data-i18n]').forEach(n=>{const label=n.querySelector('.ph3-button-label');if(label)label.textContent=tr(n.dataset.i18n);else n.textContent=tr(n.dataset.i18n);n.setAttribute('aria-label',tr(n.dataset.i18n));n.title=tr(n.dataset.i18n+'Help')===n.dataset.i18n+'Help'?tr(n.dataset.i18n):tr(n.dataset.i18n+'Help');});root.querySelectorAll('[data-i18n-label]').forEach(n=>n.setAttribute('aria-label',tr(n.dataset.i18nLabel)));root.querySelectorAll('[data-help]').forEach(n=>n.title=tr(n.dataset.help));hint.textContent=tr('canvasHint');minus.title=tr('zoomOut');plus.title=tr('zoomIn');zoomInput.setAttribute('aria-label',tr('zoomPercent'));footerVersion.title=tr('notFinal');for(const option of modeSelect.options)option.textContent=tr(GENERATION_MODE_LABELS[option.value]);for(const option of sourceSelect.options)option.textContent=tr(option.value);syncOperationButtons();originalText.placeholder=tr('promptPlaceholder');originalText.setAttribute('aria-label',tr('original'));aiText.setAttribute('aria-label',tr('ai'));operationButtons.setAttribute('aria-label',tr('selectionOperation'));renderProperties();renderReferences();renderJobs();}
+  function localize(){syncLocale();root.dataset.theme=doc.settings.theme||'dark';root.lang=doc.settings.locale||'ja';root.querySelectorAll('[data-i18n]').forEach(n=>{const label=n.querySelector('.ph3-button-label');if(label)label.textContent=tr(n.dataset.i18n);else n.textContent=tr(n.dataset.i18n);n.setAttribute('aria-label',tr(n.dataset.i18n));n.title=tr(n.dataset.i18n+'Help')===n.dataset.i18n+'Help'?tr(n.dataset.i18n):tr(n.dataset.i18n+'Help');});root.querySelectorAll('[data-i18n-label]').forEach(n=>n.setAttribute('aria-label',tr(n.dataset.i18nLabel)));root.querySelectorAll('[data-help]').forEach(n=>n.title=tr(n.dataset.help));hint.textContent=tr('canvasHint');minus.title=tr('zoomOut');plus.title=tr('zoomIn');zoomInput.setAttribute('aria-label',tr('zoomPercent'));footerVersion.title=tr('notFinal');for(const option of modeSelect.options)option.textContent=tr(GENERATION_MODE_LABELS[option.value]);for(const option of sourceSelect.options)option.textContent=tr(option.value);syncOperationButtons();originalText.placeholder=tr('promptPlaceholder');originalText.setAttribute('aria-label',tr('original'));aiText.setAttribute('aria-label',tr('ai'));operationButtons.setAttribute('aria-label',tr('selectionOperation'));renderProperties();renderReferences();renderJobs();refreshCommandStates();}
   async function withBusy(fn,label='working'){
     if(busy)throw Error(tr('working'));busy++;
     const disabled=[...root.querySelectorAll('button:not([data-ph3-job-stop]),input,select,textarea')].map(x=>[x,x.disabled]);disabled.forEach(([x])=>x.disabled=true);status(tr(label));
@@ -183,6 +211,11 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       mode:root.querySelector('[data-i18n-label=mode]')?.value||'auto',inputAsset};
   }
   function setCommandState(b,context=commandContext()){const state=commandState(b.dataset.i18n,context);if(!state)return;const key=b.dataset.i18n,help=tr(key+'Help')===key+'Help'?tr(key):tr(key+'Help');b.disabled=!!busy||state.disabled;b.title=state.disabled?tr(state.reason):help;b.setAttribute('aria-description',b.title);}
+  function buttonLabel(b,key){
+    const label=tr(key),span=b.querySelector('.ph3-button-label');
+    if(span.textContent!==label)span.textContent=label;
+    b.setAttribute('aria-label',label);
+  }
   function refreshCommandStates(){
     const context=commandContext(),scope=resolveGenerationMode('auto',hasGenerationSource(doc),context.hasSelection);
     const autoLabel=tr('generationAuto')+' ('+tr(AUTO_SCOPE_LABELS[scope])+')';
@@ -190,8 +223,14 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     if(autoOption.textContent!==autoLabel)autoOption.textContent=autoLabel;
     modeSelect.title=context.mode==='auto'?tr('generationAuto')+' ('+tr(GENERATION_MODE_LABELS[scope])+')':modeSelect.selectedOptions[0].textContent;
     for(const b of root.querySelectorAll('button[data-i18n]'))setCommandState(b,context);
+    const target=context.mode==='auto'?scope:context.mode;
+    buttonLabel(generateButton,{new:'generateNew',full:'generateFull',selection:'generatePartial'}[target]);
+    removeFill.hidden=target!=='selection'||!context.hasSelection||!hasGenerationSource(doc);
+    removeFill.disabled=!!busy;
+    syncResultPanel();
     if(!context.hasSelection&&['subtract','intersect'].includes(operation))operation='replace';syncOperationButtons(context);
-    const message=catalog&&!ph3ModelReadiness(doc.settings,catalog).ready?modelSummary(doc.settings)+' · '+tr('setupFirst'):'';
+    const reason=commandState('generate',context)?.reason;
+    const message=reason==='setupFirst'?modelSummary(doc.settings)+' · '+tr('setupFirst'):reason?tr(reason):'';
     if(genModelStatus.textContent!==message)genModelStatus.textContent=message;
     genModelStatus.hidden=!message;
   }
@@ -225,7 +264,9 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     const pw=Math.max(1,Math.round(doc.width*scale)),ph=Math.max(1,Math.round(doc.height*scale));
     if(display.width!==pw||display.height!==ph){display.width=pw;display.height=ph;}
     display.style.width=`${doc.width}px`;display.style.height=`${doc.height}px`;display.style.transform=`translate(calc(-50% + ${view.x}px),calc(-50% + ${view.y}px)) rotate(${view.angle}deg) scale(${zoom})`;
-    const ctx=display.getContext('2d');ctx.setTransform(scale,0,0,scale,0,0);drawDocument(ctx,doc,rasters);if(paintPreview)ctx.drawImage(paintPreview,0,0);
+    const ctx=display.getContext('2d');ctx.setTransform(scale,0,0,scale,0,0);
+    if(canvasComparison&&canvasComparison.width===doc.width&&canvasComparison.height===doc.height){canvasComparison.draw(ctx);return;}
+    drawDocument(ctx,doc,rasters);if(paintPreview)ctx.drawImage(paintPreview,0,0);
     if(selection.some(x=>x>0)){
       // Draw only the selection boundary so the preview shows the real image colors.
       if(!selectionEdge||selectionEdge.width!==pw||selectionEdge.height!==ph){
@@ -966,13 +1007,26 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     const originalCanvas={background:doc.background,transparent:doc.transparent};let applied=false;
     box.addEventListener('ph3-close',()=>{if(!applied){Object.assign(doc,originalCanvas);renderToken++;draw();}});
     body.append(el('h3','',tr('imageOutput')));const outputGroup=el('div','ph3-output-settings');body.append(outputGroup);
-    const saveToggle=inputControl(draft.save_generated_images,'checkbox');saveToggle.onchange=()=>draft.save_generated_images=saveToggle.checked;field(outputGroup,'autoSaveImages',saveToggle);
+    const saveToggle=inputControl(draft.save_generated_images,'checkbox');field(outputGroup,'autoSaveImages',saveToggle);
     const locationLabel=el('div','ph3-output-path',tr('working'));outputGroup.append(locationLabel);
     const locationActions=el('div','ph3-row');let currentOutputPath='';
     const showOutputLocation=async()=>{try{const info=await client.get('/output/locations');const savedLocation=info.locations.find(x=>x.id===draft.output_location);currentOutputPath=savedLocation?.path||info.default;locationLabel.textContent=draft.output_location&&!savedLocation?tr('outputMissing'):tr('outputDirectory')+': '+currentOutputPath;locationLabel.title=currentOutputPath;}catch(e){locationLabel.textContent=tr('outputRestart');}};
-    locationActions.append(button('chooseFolder',()=>chooseOutputFolder({client,modal,button,tr,start:currentOutputPath,onChoose:value=>{draft.output_location=value.id;draft.save_image_directory='';locationLabel.textContent=tr('outputDirectory')+': '+value.path;currentOutputPath=value.path;}})),button('defaultFolder',()=>{draft.output_location='';draft.save_image_directory='';showOutputLocation();}));outputGroup.append(locationActions);showOutputLocation();
-    const outputSub=inputControl(draft.save_image_directory||'');outputSub.onchange=()=>draft.save_image_directory=outputSub.value;field(outputGroup,'outputSubfolder',outputSub);
-    outputGroup.append(el('p','ph3-small',tr('outputDirectoryHelp')));
+    const outputSub=inputControl(draft.save_image_directory||'');
+    const subHint=el('p','ph3-small');
+    const checkSubfolder=()=>{
+      const normalized=outputSub.value.trim().replaceAll('\\','/');
+      const valid=!draft.save_generated_images||!normalized||(
+        normalized.length<=200&&!normalized.startsWith('/')&&!/[:<>"|?*\x00-\x1f]/.test(normalized)&&
+        normalized.replace(/\/$/,'').split('/').every(p=>p&&p!=='.'&&p!=='..'));
+      draft.save_image_directory=valid?normalized.replace(/\/$/,''):outputSub.value;
+      outputSub.setCustomValidity(valid?'':tr('invalidSubfolder'));
+      outputSub.setAttribute('aria-invalid',String(!valid));subHint.textContent=tr(valid?'subfolderHelp':'invalidSubfolder');subHint.classList.toggle('error',!valid);
+      return valid;
+    };
+    const resetSubfolder=()=>{outputSub.value='';checkSubfolder();};
+    saveToggle.onchange=()=>{draft.save_generated_images=saveToggle.checked;checkSubfolder();};
+    locationActions.append(button('chooseFolder',()=>chooseOutputFolder({client,modal,button,tr,start:currentOutputPath,onChoose:value=>{draft.output_location=value.id;resetSubfolder();locationLabel.textContent=tr('outputDirectory')+': '+value.path;currentOutputPath=value.path;}})),button('defaultFolder',()=>{draft.output_location='';resetSubfolder();showOutputLocation();}));outputGroup.append(locationActions);showOutputLocation();
+    outputSub.placeholder='images/portraits';outputSub.oninput=checkSubfolder;field(outputGroup,'outputSubfolder',outputSub);outputGroup.append(subHint);checkSubfolder();
     body.append(el('h3','',tr('canvas')));const grid=el('div','ph3-grid');body.append(grid);
     const title=inputControl(doc.title);field(grid,'title',title);const transparent=inputControl(doc.transparent,'checkbox');field(grid,'transparent',transparent);body.append(el('p','ph3-small',tr('transparentHelp')));
     const w=inputControl(doc.width,'number'),h=inputControl(doc.height,'number');field(grid,'width',w);field(grid,'height',h);const background=inputControl(doc.background,'color');field(grid,'background',background);
@@ -994,6 +1048,13 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     const megapixels=inputControl(draft.max_megapixels,'number');megapixels.min=.25;megapixels.max=8.5;megapixels.step=.25;
     megapixels.onchange=()=>draft.max_megapixels=megapixels.valueAsNumber;field(body,'megapixels',megapixels);
     const modelStatus=el('p','ph3-model-status');modelStatus.setAttribute('role','status');body.append(modelStatus);
+    for(const key of ['unload_on_switch','unload_after_generation']){
+      const toggle=inputControl(draft[key]===true,'checkbox');
+      toggle.disabled=!catalog.model_offload&&!toggle.checked;
+      toggle.onchange=()=>{draft[key]=toggle.checked;};
+      field(body,key,toggle);
+    }
+    body.append(el('p','ph3-small',tr(catalog.model_offload?'modelMemoryHelp':'offloadUnavailable')));
     const ph3Controls=el('div'),nativeControls=el('div');
     ph3Controls.dataset.model='ph3';nativeControls.dataset.model=NATIVE_IMAGE;body.append(ph3Controls,nativeControls);
     const modelSelects=new Map();
@@ -1074,8 +1135,12 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     const sigmas=el('textarea');sigmas.value=draft.sigmas;sigmas.onchange=()=>draft.sigmas=sigmas.value;field(ph3Controls,'sigmas',sigmas,true);
     const seed=inputControl(draft.seed);seed.onchange=()=>draft.seed=seed.value;field(body,'seed',seed);
     const random=inputControl(draft.random_seed,'checkbox');random.onchange=()=>draft.random_seed=random.checked;field(body,'randomSeed',random);
-    body.append(el('p','ph3-small',catalog.cutout?.onnx_available&&catalog.cutout?.model_available?'ISNet: local model ready':tr('cutoutUnavailable')));
+    const cutoutModels=[];
+    if(catalog.cutout?.model_available)cutoutModels.push('ISNet');
+    if(catalog.cutout?.inspyrenet_available)cutoutModels.push('InSPyReNet');
+    body.append(el('p','ph3-small',catalog.cutout?.onnx_available&&cutoutModels.length?tr('cutoutModelsReady')+': '+cutoutModels.join(', '):tr('cutoutUnavailable')));
     const ok=el('button','primary',tr('ok'));ok.onclick=async()=>{try{
+      if(!checkSubfolder()){outputSub.focus();outputSub.reportValidity();return;}
       const width=Number(w.value),height=Number(h.value);if(width!==doc.width||height!==doc.height)checkNewSize(width,height);else checkSize(width,height);draft.seed=safeSeed(draft.seed);draft.history_limit=Math.round(Math.min(100,Math.max(5,draft.history_limit||40)));
       for(const [key,min,max]of [['context',0,1],['feather',0,64],['brush',1,512],['max_megapixels',.25,8.5],['export_quality',.01,1]])if(!Number.isFinite(draft[key])||draft[key]<min||draft[key]>max)throw Error(`Invalid ${key}`);
       if(draft.model_engine===NATIVE_IMAGE){
@@ -1087,9 +1152,21 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       }
       if(!Number.isFinite(draft.ph3_lora_strength)||draft.ph3_lora_strength<-10||draft.ph3_lora_strength>10)throw Error(tr('invalidLoraStrength'));
       for(const slot of draft.extra_loras){if(!Number.isFinite(slot.strength)||slot.strength<-10||slot.strength>10)throw Error(tr('invalidLoraStrength'));if(draft.model_engine!==NATIVE_IMAGE&&slot.enabled&&slot.name&&slot.strength!==0&&!(catalog.loras||[]).includes(slot.name))throw Error(tr('missingExtraLora'));}
+      const releaseNames={};
+      if(catalog.model_offload&&draft.unload_on_switch){
+        const file=(s,role)=>s[(s.model_engine===NATIVE_IMAGE?'h3_image_':'')+role]||'';
+        for(const role of ['unet_name','clip_name','vae_name','enhancer_name']){
+          const old=file(doc.settings,role);
+          if(old&&old!==file(draft,role))releaseNames[role]=old;
+        }
+      }
       const canvasBackground=background.value,canvasTransparent=transparent.checked;Object.assign(doc,originalCanvas);
       commit(d=>{if(d.width!==width||d.height!==height){d.width=width;d.height=height;d.selection_asset=null;selection=new Uint8ClampedArray(width*height);invalidate();}d.title=title.value.slice(0,200)||'Untitled';d.settings=draft;d.transparent=canvasTransparent;d.background=canvasBackground;});
       history.limit=draft.history_limit;applied=true;finish();localize();syncPrompt();fit();status(tr('ready'));
+      if(Object.keys(releaseNames).length){
+        try{await client.queue({'1':{class_type:'PH3ImageToolReleaseModels',inputs:{project_id:record.id,...releaseNames}}});}
+        catch(error){generationFailure(error);}
+      }
 
     }catch(e){fail(e);}};actions.prepend(ok);
   }
@@ -1123,6 +1200,18 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   }
   function syncPrompt(){originalText.value=doc.prompt.original;aiText.value=doc.prompt.ai;sourceSelect.value=doc.prompt.source;originalText.hidden=doc.prompt.source==='ai';aiText.hidden=doc.prompt.source!=='ai';genError.hidden=true;renderReferences();}
   function promptEdit(key,value){if(setPromptValue(doc,key,value)){stashDraft();updateToolbar();}}
+  function fillRemovalPrompt(){
+    if(removeFill.hidden||!hasSelectionPixels())return;
+    const key=doc.prompt.source,field=key==='ai'?aiText:originalText;
+    const target=field.value.slice(field.selectionStart,field.selectionEnd).trim()||tr('removeFillTarget');
+    const template=tr('removeFillInstruction'),start=template.indexOf('{target}');
+    const value=template.replace('{target}',()=>target);
+    if(field.value!==value){
+      commit(d=>setPromptValue(d,key,value),{canvasChange:false,refresh:false});
+      syncPrompt();
+    }
+    field.focus();field.setSelectionRange(start,start+target.length);
+  }
   async function addReference(files=null){files??=await filePicker('image/png,image/jpeg,image/webp',true);if(!files.length)return;
     if(doc.references.length+files.length>7)throw Error('At most 7 reference images');
     await withBusy(async()=>{for(const file of files){const info=await client.upload(file,file.name);commit(d=>d.references.push({asset:info.asset,role:'appearance'}),{refresh:false});}renderReferences();});
@@ -1143,6 +1232,14 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       let job;await withBusy(async()=>{await saveRecord(true);const result=await client.post('/projects/'+record.id+'/lettering/finish',{...payload,revision:record.revision,save:true});job=result.job;jobs.unshift(job);renderJobs();status(tr('ready'));});return job;
     },onAdopt:async(job,index)=>{if(projectId!==record.id)throw Error(tr('processingConflict'));return adopt(job,index,true);}});
   }
+  async function comparisonPlates(source){
+    const split=imageInsertionIndex(doc),upper=doc.layers.slice(split);
+    if(!upper.some(layer=>layer.visible&&layer.opacity>0))return null;
+    const plate=async(layers,background)=>(await client.upload(await toBlob(await exportCanvas({...doc,layers},cache,{background})))).asset;
+    const base=source&&!doc.settings.include_text&&upper.every(isDecorationLayer)
+      ?source:await plate(doc.layers.slice(0,split),true);
+    return {base,overlay:await plate(upper,false)};
+  }
   async function generate(mode=null,extra={},prepareSource=null,presentation={}){
     let submittedJob;
     const hasSource=hasGenerationSource(doc),hasSelection=hasSelectionPixels();
@@ -1150,24 +1247,25 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     mode??=resolved;
     const scope=mode==='enhance'?resolved:mode;
     if(scope==='selection'&&!hasSelection)throw Error(tr('requireSelection'));
-    if(!['new','lettering'].includes(scope)&&!extra.source_asset&&!hasSource)throw Error(tr('requireImage'));
+    if(!['new','lettering','variant'].includes(scope)&&!extra.source_asset&&!hasSource)throw Error(tr('requireImage'));
     await withBusy(async()=>{
-      if(mode!=='enhance'&&doc.settings.random_seed)doc.settings.seed=randomSeed();
+      if(!['enhance','variant'].includes(mode)&&doc.settings.random_seed)doc.settings.seed=randomSeed();
       await saveRecord(true);
       let source=prepareSource?await prepareSource():extra.source_asset||null;
-      if(!source&&!['new','lettering'].includes(scope)&&hasSource)source=(await client.upload(await toBlob(await exportCanvas(doc,cache,{includeText:!!doc.settings.include_text})))).asset;
+      if(!source&&!['new','lettering','variant'].includes(scope)&&hasSource)source=(await client.upload(await toBlob(await exportCanvas(doc,cache,{includeText:!!doc.settings.include_text})))).asset;
+      const plates=['new','full','selection'].includes(mode)&&doc.layers.length?await comparisonPlates(source):null;
       let prepared;
       try{
-        prepared=await client.post(`/projects/${record.id}/prepare`,{revision:record.revision,mode,source_asset:source,...(mode==='enhance'?{enhance_scope:scope}:{}),...extra});
+        prepared=await client.post(`/projects/${record.id}/prepare`,{revision:record.revision,mode,source_asset:source,...(plates?{comparison_plates:plates}:{}),...(mode==='enhance'?{enhance_scope:scope}:{}),...extra});
       }catch(error){
         if(error.code!=='NATIVE_REFERENCE_TOO_LARGE'||!error.details)throw error;
         const message=nativeReferenceError(tr,error.details);
         if(presentation.inline)throw new Error(message,{cause:error});
-        genError.textContent=message;genError.hidden=false;status(tr('ready'));
+        generationMessage(message,true);status(tr('ready'));
         return;
       }
       let queued;try{queued=await client.queue(prepared.prompt);}catch(e){await client.post('/jobs/'+prepared.job.id+'/state',{error:String(e.message),status:'failed'}).catch(()=>{});throw e;}
-      if(!queued.prompt_id)throw Error('ComfyUI did not return a prompt_id');
+      if(!queued.prompt_id){const message='ComfyUI did not return a prompt_id';await client.post('/jobs/'+prepared.job.id+'/state',{error:message,status:'failed'});throw Error(message);}
       const job={...prepared.job,prompt_id:queued.prompt_id,status:'queued'};currentJobs.set(job.id,job);if(typeof onGenerationJob==='function')onGenerationJob(job,prepared.prompt);
       await client.post('/jobs/'+job.id+'/state',{prompt_id:queued.prompt_id,status:'queued'}).catch(()=>{});
       submittedJob=job;jobs.unshift(job);renderJobs();status(tr(presentation.inline?'inlineQueued':mode==='manga'?'mangaQueued':'waiting'));
@@ -1184,6 +1282,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       if(job.status==='succeeded'){
         if(busy||gesture||root.querySelector('.ph3-overlay:not([hidden])'))continue;
         currentJobs.delete(id);
+        if(panelPromptId===job.prompt_id){panelPromptId=null;const warning=outputSaveWarning(job);generationMessage(warning,!!warning);}
         if(!job.suppress_auto&&!stoppingJobs.has(id)){
           if(job.request.mode==='enhance'){
             if(candidateMatches(doc,job,record.id)&&doc.prompt.original===job.request.original_prompt){commit(d=>{d.prompt.ai=job.text;d.prompt.source='ai';},{refresh:false});syncPrompt();status(tr('ready'));}
@@ -1191,12 +1290,12 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
           else if(!candidateMatches(doc,job,record.id))status(tr('stale'));
           else if(job.request.mode==='manga')status(tr('mangaCandidateReady'));
         }
-      }else if(job.status==='failed'){currentJobs.delete(id);status(job.error==='Cancelled'?tr('stopped'):job.error||'Generation failed',job.error!=='Cancelled');}
+      }else if(job.status==='failed'){currentJobs.delete(id);const msg=job.error==='Cancelled'?tr('stopped'):job.error||'Generation failed';if(panelPromptId===job.prompt_id){panelPromptId=null;generationMessage(msg,job.error!=='Cancelled');}status(msg,job.error!=='Cancelled');}
       else if(job.prompt_id){
         const run=(await client.history(job.prompt_id))[job.prompt_id];
         if(run?.status?.status_str==='error'){
           const details=(run.status.messages||[]).find(x=>x[0]==='execution_error');const msg=details?.[1]?.exception_message||'ComfyUI execution failed';
-          await client.post('/jobs/'+id+'/state',{status:'failed',error:msg});currentJobs.delete(id);status(msg,true);
+          await client.post('/jobs/'+id+'/state',{status:'failed',error:msg});currentJobs.delete(id);if(panelPromptId===job.prompt_id){panelPromptId=null;generationMessage(msg,true);}status(msg,true);
         }
       }
     }renderJobs();}catch(e){status(e.message+' · retrying',true);}finally{if(currentJobs.size&&!closed)pollTimer=setTimeout(poll,1800);}
@@ -1246,6 +1345,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   }
   async function adopt(job,index=0,manual=true,adjustedLayer=null){
     if(job.project_id!==record.id)throw Error('Generation belongs to another project');
+    if(doc.layers.some(l=>l.generation?.job_id===job.id&&(l.generation.result_index??0)===index))return false;
     if(!manual&&!candidateMatches(doc,job,record.id))return false;
     ensureLayerCapacity(doc,job.request.mode==='manga'?4:1);
     commit(d=>{const layer=adjustedLayer||layerFromCandidate(d,job,index);
@@ -1260,28 +1360,75 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   function hiddenJobs(){if(!dismissedHistory.has(record.id)){let ids=[];try{ids=JSON.parse(localStorage.getItem('ph3-tool:hidden-jobs:'+record.id)||'[]');}catch{}dismissedHistory.set(record.id,new Set(Array.isArray(ids)?ids:[]));}return dismissedHistory.get(record.id);}
   function dismissJob(job){if(!['succeeded','failed'].includes(job.status))return;const hidden=hiddenJobs();hidden.add(job.id);try{localStorage.setItem('ph3-tool:hidden-jobs:'+record.id,JSON.stringify([...hidden].slice(-2000)));}catch{}renderJobs();}
   function updateSharedProgress(){
+    if(panelPromptId){
+      if([...currentJobs.values()].some(job=>job.prompt_id===panelPromptId)){
+        const key=client.progress?.get(panelPromptId)?'generating':'queued';
+        if(genError.hidden||genError.textContent!==tr(key))generationMessage(tr(key));
+      }else{panelPromptId=null;generationMessage('');}
+    }
     const active=jobs.filter(j=>['prepared','queued'].includes(j.status)),job=active.find(j=>client.progress?.get(j.prompt_id))||active.at(-1);
     if(!job){progressJob=null;progressUnsubscribe?.();progressUnsubscribe=null;shared.clear();return;}
     if(progressJob!==job.id){progressUnsubscribe?.();progressJob=job.id;progressUnsubscribe=client.subscribeProgress?.(job.prompt_id,()=>updateSharedProgress());}
     shared.show(null,{phase:stoppingJobs.has(job.id)||job.cancel_requested?'stopping':client.progress?.get(job.prompt_id)?'generating':'waiting',numerical:client.progress?.get(job.prompt_id),started:job.created_at*1000,error:null,label:tr(job.request.mode==='manga'?'ph3ComicFilter':job.request.mode==='lettering'?'aiLettering':job.request.mode==='enhance'?'enhance':'generate'),stop:()=>stopAuto(job).catch(fail)});
   }
-  function renderJobs(){if(!jobsBox)return;updateSharedProgress();jobsBox.replaceChildren();for(const job of visibleJobs(jobs,hiddenJobs()).slice(0,20)){
+  function resultActions(job,index){
+    const used=doc.layers.find(layer=>matchesResult(layer,job,index));
+    const atCapacity=doc.layers.length+(job.request.mode==='manga'?4:1)>256;
+    const label=used?'applied':candidateMatches(doc,job,record.id)?'apply':'importStale';
+    const blend=job.request.mode==='selection'&&catalog?.selection_reblend&&
+      selectionBlendRecipe(used||layerFromCandidate(doc,job,index));
+    return {used,atCapacity,label,blend};
+  }
+  function currentResult(){return results.find(item=>item.key===selectedResult)||results[0];}
+  function stepResult(direction){
+    const item=results[results.indexOf(currentResult())+direction];
+    if(item){selectedResult=item.key;syncResultPanel();}
+  }
+  function syncResultPanel(){
+    const item=currentResult();
+    resultPanel.hidden=!item||item.job.project_id!==record.id;
+    if(resultPanel.hidden){updatePreview(null,null,null,busy);return;}
+    const {job,index,key}=item,{used,atCapacity,label,blend}=resultActions(job,index);
+    const position=results.indexOf(item);
+    resultNav.hidden=results.length<2;
+    resultCount.textContent=(position+1)+' / '+results.length;
+    resultPrev.disabled=!!busy||position===0;
+    resultNext.disabled=!!busy||position===results.length-1;
+    buttonLabel(resultAdopt,label);
+    resultAdopt.title=tr(!used&&atCapacity?'layerCapacity':label);
+    resultAdopt.disabled=!!busy||!!used||atCapacity;
+    resultBlend.hidden=!blend;resultBlend.disabled=!!busy||(!used&&atCapacity);
+    resultVariant.hidden=!catalog?.image_variants;
+    resultVariant.disabled=!!busy;
+    const request=job.request;
+    resultBefore.hidden=!(request.comparison_asset||request.source_asset);
+    thumbnail.title=thumbnail.getAttribute('aria-label')+' · '+request.prompt;
+    const adjusted=used&&blend?used:null;
+    const signature=JSON.stringify([key,adjusted?.asset,adjusted?.mask_asset,adjusted?.opacity]);
+    updatePreview(signature,request,()=>adjusted||layerFromCandidate(doc,job,index),busy);
+  }
+  function renderJobs(){if(!jobsBox)return;updateSharedProgress();jobsBox.replaceChildren();
+    const visible=visibleJobs(jobs,hiddenJobs());
+    results=visible.filter(job=>job.status==='succeeded'&&['new','full','selection'].includes(job.request.mode))
+      .flatMap(job=>job.results.map((_,index)=>({job,index,key:job.id+'/'+index})));
+    if(selectedResult&&!results.some(item=>item.key===selectedResult))selectedResult=null;
+    syncResultPanel();
+    for(const job of visible.slice(0,20)){
     const card=el('div','ph3-card'),label=el('div','ph3-small',`${job.request.mode==='lettering'?tr('aiLettering')+' · '+job.request.lettering.text:job.request.mode} · ${new Date(job.created_at*1000).toLocaleTimeString()} · ${job.request.config.seed??'AI'}`);const header=el('div','ph3-job-header');header.append(label);card.append(header);
     if(['prepared','queued'].includes(job.status))card.append(el('div','ph3-small',tr(stoppingJobs.has(job.id)||job.cancel_requested?'stopping':'waiting')));
     else{const close=el('button','ph3-job-stop','×');close.type='button';close.title=close.ariaLabel=tr('dismissCandidate');close.onclick=()=>dismissJob(job);header.append(close);}
     if(job.status==='succeeded'&&job.error)card.append(el('p','ph3-small error',job.error));
     for(const result of job.results||[])if(result.saved_image)card.append(el('p','ph3-small',tr('imageSavedTo')+' '+result.saved_image));
     if(job.status==='failed')card.append(el('div','ph3-small',job.error==='Cancelled'?tr('stopped'):job.error||'Failed'));
+    const warning=outputSaveWarning(job);if(warning)card.append(el('p','ph3-small warn',warning));
     if(job.text){card.append(el('pre','',job.text),button('useText',()=>{commit(d=>{d.prompt.ai=job.text;d.prompt.source='ai';},{refresh:false});syncPrompt();}));}
     for(let i=0;i<(job.results||[]).length;i++){const result=job.results[i],img=el('img');img.src=client.assetURL(result.asset);img.alt=job.request.prompt;card.append(img);if(job.request.mode==='lettering'&&result.edge_clipped)card.append(el('p','ph3-small',tr('letteringClipped')));
-      const used=doc.layers.find(layer=>matchesResult(layer,job,i)),stale=!candidateMatches(doc,job,record.id);const adoptButton=button(used?'applied':stale?'importStale':'apply',()=>adopt(job,i,true));adoptButton.disabled=!!used||doc.layers.length+(job.request.mode==='manga'?4:1)>256;if(!used&&adoptButton.disabled)adoptButton.title=tr('layerCapacity');card.append(adoptButton);
-      if(catalog?.selection_reblend&&job.request.mode==='selection'){
-        const layer=used||layerFromCandidate(doc,job,i);
-        if(selectionBlendRecipe(layer)){
-          const blend=button('selectionBlend',()=>adjustSelectionBlend(used?.id,job,i));
-          if(!used&&adoptButton.disabled){blend.disabled=true;blend.title=tr('layerCapacity');}
-          card.append(blend);
-        }
+      const {used,atCapacity,label,blend}=resultActions(job,i);
+      const adoptButton=button(label,()=>adopt(job,i,true));adoptButton.disabled=!!used||atCapacity;if(!used&&atCapacity)adoptButton.title=tr('layerCapacity');card.append(adoptButton);
+      if(blend){
+        const action=button('selectionBlend',()=>adjustSelectionBlend(used?.id,job,i));
+        if(!used&&atCapacity){action.disabled=true;action.title=tr('layerCapacity');}
+        card.append(action);
       }
       if(job.request.mode==='lettering')card.append(button('letteringAddDecoration',()=>letteringModal(null,{job:clone(job),index:i}).catch(fail)));}
     jobsBox.append(card);
@@ -1488,7 +1635,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   for(const [key,label] of [['contiguous','selectionContiguous'],['merged','selectionMerged'],['antialias','selectionAntialias']]){const control=inputControl(pixelOptions[key],'checkbox');control.onchange=()=>{pixelOptions[key]=control.checked;savePixelOptions();};field(pixelControls,label,control);if(key==='contiguous')contiguousField=control.parentElement;}
   pixelControls.title=tr('pixelSelectionHelp');pixelControls.dataset.help='pixelSelectionHelp';
   const selectionActions=el('div','ph3-row');selectionActions.append(button('clear',deselectSelection),button('invert',()=>replaceSelection(invertMask(selection))));left.append(selectionActions);
-  left.append(button('bubble',()=>presetModal('bubble',BUBBLES)),button('addText',()=>addObject('text'),'primary'),button('aiLettering',()=>letteringModal(doc.layers.find(l=>l.id===selected&&l.type==='text')).catch(fail)),button('sourceStamps',()=>sourceGallery()),button('speed',()=>presetModal('speed',SPEEDS)),button('frame',()=>presetModal('frame',FRAMES)));
+  left.append(button('bubble',()=>presetModal('bubble',BUBBLES)),button('addText',()=>addObject('text')),button('aiLettering',()=>letteringModal(doc.layers.find(l=>l.id===selected&&l.type==='text')).catch(fail)),button('sourceStamps',()=>sourceGallery()),button('speed',()=>presetModal('speed',SPEEDS)),button('frame',()=>presetModal('frame',FRAMES)));
   left.append(labelElement('div','ph3-section-title','filters'),button('comic',comicMenu,'ph3-process-launch'),button('cutout',()=>processModal('remove_background'),'ph3-process-launch'));
   const leftScroller=el('div','ph3-left-scroller'),processGroup=el('div','ph3-process-group');
   const allLeft=[...left.children];for(const child of allLeft.slice(0,-3))leftScroller.append(child);for(const child of allLeft.slice(-3))processGroup.append(child);left.append(leftScroller,processGroup);
@@ -1529,9 +1676,34 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   const sourceSelect=optionsSelect([['original',tr('original')],['ai',tr('ai')]],doc.prompt.source);sourceSelect.onchange=()=>{promptEdit('source',sourceSelect.value);syncPrompt();};field(gen,'prompt',sourceSelect);
   const originalText=el('textarea'),aiText=el('textarea');originalText.placeholder=tr('promptPlaceholder');originalText.setAttribute('aria-label',tr('original'));aiText.setAttribute('aria-label',tr('ai'));
   originalText.oninput=()=>promptEdit('original',originalText.value);aiText.oninput=()=>promptEdit('ai',aiText.value);gen.append(originalText,aiText);
-  const genRow=el('div','ph3-row');genRow.append(button('enhance',()=>{genError.hidden=true;return generate('enhance');}),button('generate',()=>{genError.hidden=true;return generate();},'primary'));gen.append(genRow);genRow.dataset.help='inputHint';genRow.title=tr('inputHint');
+  const removeFill=button('removeFill',fillRemovalPrompt,'ph3-remove-fill');gen.insertBefore(removeFill,originalText);
+  const generateButton=button('generate',()=>submitFromPanel(),'primary');
+  const genRow=el('div','ph3-row');genRow.append(button('enhance',()=>submitFromPanel('enhance')),generateButton);gen.append(genRow);genRow.dataset.help='inputHint';genRow.title=tr('inputHint');
   const genModelStatus=el('p','ph3-model-status warn');genModelStatus.setAttribute('role','status');genModelStatus.hidden=true;gen.append(genModelStatus);
   const genError=el('p','ph3-model-status warn');genError.setAttribute('role','alert');genError.hidden=true;gen.append(genError);
+
+  const resultPanel=el('section','ph3-result-panel'),resultHeader=el('div','ph3-result-header');
+  resultPanel.hidden=true;gen.append(resultPanel);
+  const resultNav=el('div','ph3-result-nav'),resultCount=el('span');
+  const resultPrev=button('previousResult',()=>stepResult(-1)),resultNext=button('nextResult',()=>stepResult(1));
+  resultNav.append(resultPrev,resultCount,resultNext);
+  resultHeader.append(labelElement('strong','','generatedResult'),resultNav);
+  const thumbnail=el('button','ph3-result-thumbnail');
+  thumbnail.type='button';thumbnail.dataset.i18nLabel='showResult';
+  const resultBefore=button('compareBefore',null);
+  const updatePreview=candidatePreview({thumbnail,beforeButton:resultBefore,cache,signal:abort.signal,onError:fail,
+    onHold:view=>{canvasComparison=view;draw();}});
+  const resultAdopt=button('apply',()=>{const {job,index}=currentResult();return adopt(job,index);});
+  const resultBlend=button('selectionBlend',()=>{
+    const {job,index}=currentResult();return adjustSelectionBlend(doc.layers.find(l=>matchesResult(l,job,index))?.id,job,index);
+  });
+  const resultVariant=button('generateVariant',async()=>{
+    const {job}=currentResult();genError.hidden=true;
+    if(await submitFromPanel('variant',{variant_of:job.id})){selectedResult=null;syncResultPanel();}
+  });
+  const resultButtons=el('div','ph3-result-actions');
+  resultButtons.append(resultBefore,resultAdopt,resultBlend,resultVariant);
+  resultPanel.append(resultHeader,thumbnail,resultButtons);
 
   gen.append(labelElement('div','ph3-section-title','references'));const refsBox=el('div');const refButton=button('addReference',addReference);refButton.dataset.help='newRefs';refButton.title=tr('newRefs');const refDrop=el('div','ph3-reference-drop');refDrop.dataset.help='referenceDropHelp';refDrop.title=tr('referenceDropHelp');refDrop.append(refsBox,refButton,labelElement('div','ph3-small','referenceDrop'));
   refDrop.ondragover=e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();e.stopPropagation();refDrop.classList.add('drag-active');}};

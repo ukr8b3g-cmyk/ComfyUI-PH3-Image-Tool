@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+from .cutout_model import model_file
 from .schema import ToolError, number
 
 COMIC_PRESETS = ("grayscale", "manga", "ink", "soft", "bold", "screentone")
@@ -91,12 +92,17 @@ def onnx_available():
 
 
 def isnet_cutout(image, model_path):
-    """ISNet General Use ONNX only; no rembg import and no implicit network access."""
+    return onnx_cutout(image, model_path, "isnet")
+
+
+def onnx_cutout(image, model_path, method):
+    """Use the selected local model, retaining the source RGB and existing transparency."""
+    model = model_file(method)
     path = Path(model_path)
     if not onnx_available():
         raise ToolError("ONNX_UNAVAILABLE", "AI cutout needs an existing ONNX Runtime installation. Color/selection cutout remains available.", 409)
     if not path.is_file() or path.suffix.lower() != ".onnx":
-        raise ToolError("MODEL_MISSING", "Place isnet-general-use.onnx in ComfyUI/models/rembg. No model was downloaded.", 409)
+        raise ToolError("MODEL_MISSING", f"Place {model.filename} in ComfyUI/models/rembg. No model was downloaded.", 409)
     import onnxruntime as ort
     # Sessions are released after a request, keeping H3's GPU memory separate.
     with _ONNX_LOCK:
@@ -107,15 +113,26 @@ def isnet_cutout(image, model_path):
         size = [int(v) if isinstance(v, int) and v > 0 else 1024 for v in feed.shape[-2:]]
         if max(size) > 2048:
             raise ToolError("MODEL_SHAPE", "Unexpected cutout model input size")
-        rgb = np.asarray(image.convert("RGB").resize((size[1], size[0]), Image.Resampling.LANCZOS), dtype=np.float32)
-        rgb /= max(float(rgb.max()), 1.0)
-        tensor = (rgb - .5).transpose(2, 0, 1)[None]
+        resampling = Image.Resampling.BILINEAR if method == "inspyrenet" else Image.Resampling.LANCZOS
+        rgb = np.asarray(image.convert("RGB").resize((size[1], size[0]), resampling), dtype=np.float32)
+        if method == "inspyrenet":
+            # The upstream base checkpoint expects ImageNet-normalized RGB.
+            rgb /= 255.0
+            rgb -= (0.485, 0.456, 0.406)
+            rgb /= (0.229, 0.224, 0.225)
+        else:
+            rgb /= max(float(rgb.max()), 1.0)
+            rgb -= .5
+        tensor = rgb.transpose(2, 0, 1)[None]
         output = np.asarray(session.run(None, {feed.name: tensor})[0]).squeeze()
         del session
     if output.ndim != 2 or not np.isfinite(output).all():
         raise ToolError("MODEL_OUTPUT", "Cutout model returned an invalid mask")
-    lo, hi = float(output.min()), float(output.max())
-    if hi - lo < 1e-8:
-        raise ToolError("MODEL_OUTPUT", "Cutout model returned a constant mask")
-    mask = Image.fromarray(np.uint8(np.clip((output - lo) / (hi - lo), 0, 1) * 255)).resize(image.size, Image.Resampling.LANCZOS)
+    # InSPyReNet already returns a normalized alpha matte. ISNet uses a relative saliency map.
+    if method == "isnet":
+        lo, hi = float(output.min()), float(output.max())
+        if hi - lo < 1e-8:
+            raise ToolError("MODEL_OUTPUT", "Cutout model returned a constant mask")
+        output = (output - lo) / (hi - lo)
+    mask = Image.fromarray(np.uint8(np.clip(output, 0, 1) * 255)).resize(image.size, resampling)
     return selection_cutout(image, mask)

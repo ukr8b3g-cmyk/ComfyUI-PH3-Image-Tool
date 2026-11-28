@@ -11,7 +11,8 @@ from .schema import ToolError, MAX_JSON_BYTES, default_document
 from .storage import MAX_UPLOAD, MAX_ARCHIVE
 from .generation import prepare_job
 from .selection_blend import reblend
-from .processing import comic, color_cutout, selection_cutout, isnet_cutout, COMIC_PRESETS
+from .processing import comic, color_cutout, selection_cutout, onnx_cutout, COMIC_PRESETS
+from . import cutout_model as cutout_weights
 from .runtime import TOOL_VERSION, get_store, model_catalog
 from . import lettering
 from .exporting import encode_image
@@ -92,20 +93,25 @@ def register_routes(routes, store_provider=get_store, catalog_provider=model_cat
     if cutout_model is None:
         def cutout_model():
             import folder_paths
-            return Path(folder_paths.models_dir) / "rembg" / "isnet-general-use.onnx"
+            return Path(folder_paths.models_dir) / "rembg" / cutout_weights.MODELS["isnet"].filename
+
+    def selected_model_path(method):
+        model = cutout_weights.model_file(method)
+        original_path = Path(cutout_model())
+        return original_path if method == "isnet" else original_path.with_name(model.filename)
 
     @routes.get(BASE + "/cutout/model")
     @guarded
     async def cutout_model_status(request):
-        from .cutout_model import status
-        return web.json_response(await asyncio.to_thread(status,cutout_model()))
+        method = request.query.get("method", "isnet")
+        return web.json_response(await asyncio.to_thread(cutout_weights.status, selected_model_path(method), method))
 
     @routes.post(BASE + "/cutout/model/download")
     @guarded
     async def cutout_model_download(request):
-        from .cutout_model import download
         body=await json_body(request)
-        result=await asyncio.to_thread(download,cutout_model(),body.get('confirmed',False))
+        method = body.get("method", "isnet")
+        result = await asyncio.to_thread(cutout_weights.download, selected_model_path(method), body.get("confirmed", False), method)
         return web.json_response(result)
 
     @routes.get(BASE + "/output/locations")
@@ -147,10 +153,12 @@ def register_routes(routes, store_provider=get_store, catalog_provider=model_cat
     @guarded
     async def capabilities(request):
         data = await asyncio.to_thread(catalog_provider)
+        from .model_memory import supported
+        data['model_offload'] = supported() and 'PH3ImageToolReleaseModels' in nodes_provider()
         data.update(lettering_presets=[{k: p[k] for k in ("id", "ja", "en")} for p in lettering.PRESETS.values()],
                     lettering_styles=[{k: p[k] for k in ('id', 'ja', 'en')} for p in lettering.STYLES.values()],
                     lettering_decorations=[{k: p[k] for k in ('id', 'ja', 'en')} for p in lettering.DECORATIONS.values()],
-                    lettering_finishing=True, preserved_lettering_bubbles=True, selection_reblend=True,
+                    lettering_finishing=True, preserved_lettering_bubbles=True, selection_reblend=True, image_variants=True,
                     version=TOOL_VERSION, comic_presets=list(COMIC_PRESETS), max_pixels=16_777_216, manga_available=manga_available())
         return web.json_response(data)
 
@@ -277,8 +285,8 @@ def register_routes(routes, store_provider=get_store, catalog_provider=model_cat
                     elif payload.get('selection_action','keep') != 'keep':
                         raise ToolError('INVALID_METHOD','Unknown selection action')
                     output = selection_cutout(image, mask)
-                elif method == "isnet":
-                    output = isnet_cutout(image, cutout_model())
+                elif method in ("isnet", "inspyrenet"):
+                    output = onnx_cutout(image, selected_model_path(method), method)
                 else:
                     raise ToolError("INVALID_METHOD", "Unknown cutout method")
             else:

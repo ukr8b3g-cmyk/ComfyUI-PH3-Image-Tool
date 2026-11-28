@@ -40,9 +40,9 @@ The P-H3 API graph was independently assembled from the user's provided workflow
 
 ## External software and weights
 
-The package runs within ComfyUI and uses its already-installed PyTorch, NumPy, Pillow and aiohttp. Their licenses are not changed by this package. ONNX Runtime is an optional, preinstalled integration for the supported local ISNet model. No third-party Python runtime, model weight, browser binary, JavaScript framework, or font is bundled.
+The package runs within ComfyUI and uses its already-installed PyTorch, NumPy, Pillow and aiohttp. Their licenses are not changed by this package. Local ISNet and InSPyReNet cutouts use the optional ONNX Runtime. No third-party Python runtime, model weight, browser binary, JavaScript framework, or font is bundled.
 
-MiniMax H3/P-H3 and ISNet weights retain the terms of their respective distributors. The repository owner's ownership of this code does not remove model, font or imported-image usage conditions.
+MiniMax H3/P-H3, ISNet and InSPyReNet weights retain the terms of their respective distributors. The InSPyReNet option uses the [ONNX conversion](https://github.com/yashmishra12/inspyrenet-onnx) of the [transparent-background base model](https://github.com/plemeri/transparent-background). The repository owner's ownership of this code does not remove model, font or imported-image usage conditions.
 
 ## Included presets
 

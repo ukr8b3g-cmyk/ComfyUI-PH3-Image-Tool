@@ -178,11 +178,15 @@ class Store:
             self._json(self._path("jobs", key), job)
             return job
 
-    def finish_job(self, key, results=None, text=None):
+    def finish_job(self, key, results=None, text=None, *, error=None):
         with self.lock:
             job = self.job(key)
             # A cached/retried capture cannot append the same candidate twice.
             job.update(status="succeeded", completed_at=time.time())
+            if error is None:
+                job.pop("error", None)
+            else:
+                job["error"] = str(error)[:4000]
             if results is not None:
                 job["results"] = results
             if text is not None:

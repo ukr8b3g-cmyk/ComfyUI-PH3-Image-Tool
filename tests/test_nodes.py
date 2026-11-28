@@ -12,7 +12,26 @@ class NodeTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.store=storage.Store(self.tmp.name);self.patch=patch.object(nodes,'get_store',return_value=self.store);self.patch.start()
     def tearDown(self):self.patch.stop();self.tmp.cleanup()
     def test_registration(self):
-        self.assertEqual(set(nodes.NODE_CLASS_MAPPINGS),{'PH3ImageTool','PH3ImageToolAsset','PH3ImageToolResult','PH3ImageToolTextResult'})
+        self.assertEqual(set(nodes.NODE_CLASS_MAPPINGS),{'PH3ImageTool','PH3ImageToolAsset','PH3ImageToolResult','PH3ImageToolTextResult','PH3ImageToolReleaseModels'})
+    def test_offload_only_matching_project_and_loaded_component(self):
+        import sys, types
+        from unittest.mock import Mock
+        module=torch.nn.Linear(2,2)
+        model=types.SimpleNamespace(model=module)
+        encoder=types.SimpleNamespace(model=torch.nn.Linear(2,2))
+        unrelated=types.SimpleNamespace(model=torch.nn.Linear(2,2))
+        mm=types.SimpleNamespace(loaded_models=lambda:[model,encoder,unrelated],unload_model_and_clones=Mock())
+        job={'project_id':'p','request':{'config':{'unet_name':'model','clip_name':'encoder'}}}
+        with patch.dict(sys.modules,{'comfy':types.SimpleNamespace(model_management=mm)}):
+            nodes.model_memory.remember(job,unet_name=model,clip_name=types.SimpleNamespace(patcher=encoder))
+            nodes.PH3ImageToolReleaseModels().release('other',unet_name='model')
+            mm.unload_model_and_clones.assert_not_called()
+            nodes.PH3ImageToolReleaseModels().release('p',unet_name='model')
+            mm.unload_model_and_clones.assert_called_once_with(model,unload_additional_models=False,all_devices=True)
+            mm.unload_model_and_clones.reset_mock()
+            job['request']['unload_after_generation']=True
+            nodes.model_memory.remember(job,clip_name=types.SimpleNamespace(patcher=encoder))
+            mm.unload_model_and_clones.assert_called_once_with(encoder,unload_additional_models=False,all_devices=True)
     def test_capture_input_and_passthrough_without_project(self):
         result=nodes.PH3ImageTool().execute('',0,torch.ones((1,16,24,3)))
         self.assertEqual(tuple(result['result'][0].shape),(1,16,24,3));self.assertIn('ph3_input',result['ui'])

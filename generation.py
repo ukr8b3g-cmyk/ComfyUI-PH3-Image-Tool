@@ -1,6 +1,7 @@
 """Build standard ComfyUI API graphs. No model loading or nested execution here."""
 from __future__ import annotations
 import math
+import secrets
 import numpy as np
 from PIL import Image
 from .schema import ToolError, SIGMAS, MAX_SIDE, number, dimensions, extra_loras
@@ -143,12 +144,68 @@ def model_config(settings, available):
     return config
 
 
+def check_nodes(required, node_names):
+    missing = [name for name in required if name not in node_names]
+    if missing:
+        raise ToolError("MISSING_NODES", "Update ComfyUI; missing nodes: " + ", ".join(missing))
+
+
+def create_generation_job(store, record, request):
+    request['unload_after_generation'] = record['document']['settings'].get('unload_after_generation') is True
+    if request['unload_after_generation']:
+        from .model_memory import supported
+        if not supported():
+            raise ToolError('OFFLOAD_UNAVAILABLE', 'Model offload needs a newer ComfyUI. Disable it in Settings or update ComfyUI.')
+    job = store.create_job(record['id'], request)
+    return job, build_graph(job)
+
+
+def prepare_variant(store, record, job_id, available, node_names):
+    previous = store.job(job_id)
+    request = previous["request"]
+    if (previous["project_id"] != record["id"] or previous["status"] != "succeeded"
+            or not previous["results"] or request["mode"] not in {"new", "full", "selection"}):
+        raise ToolError("INVALID_VARIANT", "Choose a completed image candidate from this project")
+    config = request["config"]
+    native = config.get("model_engine") == NATIVE_IMAGE
+    model_nodes = NATIVE_NODES if native else CORE_NODES
+    check_nodes((*model_nodes, "PH3ImageToolResult", "PH3ImageToolAsset"), node_names)
+    if native and request.get("crop_asset"):
+        check_native_reference(store.image_size(request["crop_asset"]),
+                               "selection" if request["mode"] == "selection" else "canvas")
+    if native:
+        for index, ref in enumerate(request.get("references", []), 1):
+            check_native_reference(store.image_size(ref["asset"]), "additional", index)
+    # Use the saved graph inputs, including models and references, even if the editor has moved on.
+    for field, category in MODEL_FIELDS.items():
+        if field in config and config[field] not in available.get(category, []):
+            raise ToolError("MISSING_MODEL", "Candidate model is no longer installed: " + config[field])
+    for slot in config.get("extra_loras", []):
+        if slot["name"] not in available.get("loras", []):
+            raise ToolError("MISSING_MODEL", "Candidate LoRA is no longer installed: " + slot["name"])
+    sampling = config.get("sampling", {})
+    sampler = sampling.get("sampler_name", "euler") if native else config["sampler"]
+    if sampler not in available.get("samplers", ["er_sde", "euler"]):
+        raise ToolError("MISSING_SAMPLER", "Candidate sampler is no longer available: " + sampler)
+    if native and sampling.get("scheduler", "simple") not in available.get("schedulers", ["simple"]):
+        raise ToolError("MISSING_SCHEDULER", "Candidate scheduler is no longer available")
+    from .output_saving import options as output_options
+    seed = secrets.randbelow(2**53)
+    request = {**request, "variant_of": job_id, "document_revision": record["revision"],
+               "config": {**config, "seed": seed if seed != config["seed"] else seed ^ 1},
+               "output_save": output_options(record["document"]["settings"])}
+    # Keep the original canvas_revision so edits made since the source snapshot remain protected.
+    return create_generation_job(store, record, request)
+
+
 def prepare_job(store, project_id, payload, available, node_names):
     record = store.read(project_id)
     if payload.get("revision") != record["revision"]:
         raise ToolError("SAVE_CONFLICT", "Save/reload the current project before generating", 409)
     doc = record["document"]
     mode = payload.get("mode", "selection")
+    if mode == "variant":
+        return prepare_variant(store, record, payload.get("variant_of"), available, node_names)
     if mode not in {"new", "full", "selection", "enhance", "manga", "lettering"}:
         raise ToolError("INVALID_MODE", "Unknown generation mode")
     enhance = mode == "enhance"
@@ -159,9 +216,7 @@ def prepare_job(store, project_id, payload, available, node_names):
     required = ENHANCER_NODES if enhance else (*model_nodes, "PH3ImageToolResult", "PH3ImageToolAsset")
     if native_enhance:
         required = (*required, "JsonExtractString")
-    missing = [name for name in required if name not in node_names]
-    if missing:
-        raise ToolError("MISSING_NODES", "Update ComfyUI; missing nodes: " + ", ".join(missing))
+    check_nodes(required, node_names)
     if enhance:
         field = "h3_image_enhancer_name" if native_enhance else "enhancer_name"
         name = settings.get(field)
@@ -180,8 +235,7 @@ def prepare_job(store, project_id, payload, available, node_names):
             check_native_reference(store.image_size(request["crop_asset"]), "lettering")
         from .output_saving import options as output_options
         request['output_save']=output_options(doc['settings'])
-        job = store.create_job(project_id, request)
-        return job, build_graph(job)
+        return create_generation_job(store, record, request)
     prompt = doc["prompt"].get("original" if enhance else doc["prompt"]["source"], "").strip()
     if mode == "manga":
         if not manga_available():
@@ -258,6 +312,16 @@ def prepare_job(store, project_id, payload, available, node_names):
                "generation_size": [gen_width, gen_height], "prompt": prompt, "instruction": instruction,
                "prompt_source": "original" if enhance else doc["prompt"]["source"],
                "original_prompt": doc["prompt"]["original"], "references": refs, "config": config}
+    if mode in {"new", "full", "selection"}:
+        # The saved composite includes visible lettering and the canvas background, also for T2I.
+        request["comparison_asset"] = doc.get("composite_asset") or request["source_asset"]
+        plates = payload.get("comparison_plates")
+        if plates is not None:
+            if not isinstance(plates, dict) or set(plates) != {"base", "overlay"}:
+                raise ToolError("INVALID_COMPARISON", "Expected a base image and an overlay")
+            if any(store.image_size(asset) != (width, height) for asset in plates.values()):
+                raise ToolError("SOURCE_SIZE", "Comparison images must match the canvas")
+            request["comparison_plates"] = plates
     if mode == "selection":
         request.update(selection_asset=doc["selection_asset"], selection_feather=feather)
     if native_enhance or (enhance and "enhance_scope" in payload):
@@ -275,8 +339,7 @@ def prepare_job(store, project_id, payload, available, node_names):
         request['manga_settings'] = manga_options({**defaults, **(supplied or {})})
     from .output_saving import options as output_options
     request['output_save']=output_options(doc['settings'])
-    job = store.create_job(project_id, request)
-    return job, build_graph(job)
+    return create_generation_job(store, record, request)
 
 
 def build_graph(job):
@@ -309,7 +372,7 @@ def build_graph(job):
         for index, image in enumerate(images):
             inputs[f"images.image{index+1}"] = image
         text = add("2", "TextGenerateV2", **inputs)
-        result_inputs = {"text": text, "job_id": job["id"]}
+        result_inputs = {"text": text, "job_id": job["id"], "clip": clip}
         if native:
             result_inputs["text"] = add("3", "JsonExtractString", json_string=text, key="expanded_caption")
             result_inputs["raw_text"] = text
@@ -346,7 +409,7 @@ def build_graph(job):
         samples = add("11", "SamplerCustomAdvanced", noise=noise, guider=guider, sampler=sampler,
                       sigmas=sigmas, latent_image=["6", 1])
     decoded = add("12", "VAEDecode", samples=samples, vae=vae)
-    add("90", "PH3ImageToolResult", images=decoded, job_id=job["id"])
+    add("90", "PH3ImageToolResult", images=decoded, job_id=job["id"], model=model, clip=clip, vae=vae)
     return graph
 
 
@@ -459,7 +522,5 @@ def capture_images(store, job_id, images):
     try:
         save_candidates(store,job,results)
     except Exception as error:
-        store.finish_job(job_id,results=results)
-        store.mark_job(job_id,{'error':'Image output save failed: '+str(error)})
-        raise
+        return store.finish_job(job_id, results=results, error=f'Image output save failed: {error}')
     return store.finish_job(job_id, results=results)

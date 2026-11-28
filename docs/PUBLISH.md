@@ -9,3 +9,5 @@
 mainのpyproject更新でGitHub Actionsが起動し、回帰テスト→Manifest検証→決定的ZIP作成→タグ/ReleaseとZIP・SHA256SUMSを公開します。同じReleaseがある場合は上書きしません。Actionsは手動実行も可能です。フォント・重み・利用者作品は含めません。Manager/Registry登録とリポジトリ公開設定の変更は別操作です。
 
 4コマ対応は未確定の検討事項であり、リリースの機能や実装予定として約束しません。
+
+Registryの初回登録と版更新では、リポジトリのActions Secretに既存Publisherの公開キーを REGISTRY_ACCESS_TOKEN として設定します。mainのバージョン更新でGitHub Releaseを検証・作成した後、同じコミットとマニフェストからRegistryに提出します。公開APIと配布ZIPを照合し、Registryの登録状態を確認します。

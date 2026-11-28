@@ -7,6 +7,7 @@ from PIL import Image
 from .runtime import get_store
 from .generation import NATIVE_IMAGE, capture_images
 from .schema import ToolError
+from . import model_memory
 
 
 def tensor_image(image):
@@ -94,7 +95,8 @@ class PH3ImageToolAsset:
 class PH3ImageToolResult:
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"images": ("IMAGE",), "job_id": ("STRING", {"default": ""})}}
+        return {"required": {"images": ("IMAGE",), "job_id": ("STRING", {"default": ""})},
+                "optional": {"model": ("MODEL",), "clip": ("CLIP",), "vae": ("VAE",)}}
     RETURN_TYPES = ()
     FUNCTION = "capture"
     CATEGORY = "image/PH3 Image Tool/internal"
@@ -102,8 +104,9 @@ class PH3ImageToolResult:
     @classmethod
     def IS_CHANGED(cls, **kwargs):
         return float("nan")
-    def capture(self, images, job_id):
+    def capture(self, images, job_id, model=None, clip=None, vae=None):
         job = capture_images(get_store(), job_id, list(pil_images(images)))
+        model_memory.remember(job, unet_name=model, clip_name=clip, vae_name=vae)
         return {"ui": {"ph3_job": [job["id"]]}, "result": ()}
 
 
@@ -137,7 +140,7 @@ class PH3ImageToolTextResult:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"text": ("STRING", {"forceInput": True}), "job_id": ("STRING", {"default": ""})},
-                "optional": {"raw_text": ("STRING", {"forceInput": True})}}
+                "optional": {"raw_text": ("STRING", {"forceInput": True}), "clip": ("CLIP",)}}
     RETURN_TYPES = ()
     FUNCTION = "capture"
     CATEGORY = "image/PH3 Image Tool/internal"
@@ -145,18 +148,43 @@ class PH3ImageToolTextResult:
     @classmethod
     def IS_CHANGED(cls, **kwargs):
         return float("nan")
-    def capture(self, text, job_id, raw_text=None):
+    def capture(self, text, job_id, raw_text=None, clip=None):
         store = get_store()
-        request = store.job(job_id)["request"]
+        job = store.job(job_id)
+        request = job["request"]
         if request["mode"] != "enhance":
             raise ValueError("Text result cannot finish an image request")
         if not str(text).strip() and request.get("config", {}).get("model_engine") == NATIVE_IMAGE:
             text = recover_visual_caption(raw_text)
-        if not str(text).strip() or len(str(text)) > MAX_ENHANCED_TEXT:
-            raise ValueError("Prompt upsampler returned empty or oversized text")
-        store.finish_job(job_id, text=text)
+        try:
+            if not str(text).strip() or len(str(text)) > MAX_ENHANCED_TEXT:
+                raise ValueError("Prompt upsampler returned empty or oversized text")
+            store.finish_job(job_id, text=text)
+        finally:
+            model_memory.remember(job, enhancer_name=clip)
         return {"ui": {"ph3_job": [job_id]}, "result": ()}
 
-NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (PH3ImageTool, PH3ImageToolAsset, PH3ImageToolResult, PH3ImageToolTextResult)}
+class PH3ImageToolReleaseModels:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"project_id": ("STRING",)},
+                "optional": {key: ("STRING", {"default": ""}) for key in
+                             ("unet_name", "clip_name", "vae_name", "enhancer_name")}}
+
+    RETURN_TYPES = ()
+    OUTPUT_NODE = True
+    FUNCTION = "release"
+    CATEGORY = "image/PH3 Image Tool/internal"
+
+    @classmethod
+    def IS_CHANGED(cls, **kwargs):
+        return float("nan")
+
+    def release(self, project_id, **names):
+        model_memory.release(project_id, names)
+        return ()
+
+
+NODE_CLASS_MAPPINGS = {cls.__name__: cls for cls in (PH3ImageTool, PH3ImageToolAsset, PH3ImageToolResult, PH3ImageToolTextResult, PH3ImageToolReleaseModels)}
 NODE_DISPLAY_NAME_MAPPINGS = {"PH3ImageTool": "PH3 Image Tool (ComfyUI-PH3-Image-Tool)", "PH3ImageToolAsset": "PH3 Tool Asset (internal)",
                             "PH3ImageToolResult": "PH3 Tool Result (internal)", "PH3ImageToolTextResult": "PH3 Tool Text Result (internal)"}
