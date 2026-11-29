@@ -27,9 +27,9 @@ git clone https://github.com/ukr8b3g-cmyk/ComfyUI-PH3-Image-Tool.git
 
 更新前にエディターとComfyUIワークフローを保存し、必要なら`.ph3tool`プロジェクトも書き出してください。既存フォルダーへ更新後、**ComfyUIを再起動してCtrl+F5**。右下の表示は **0.9.3** です。
 
-**`ComfyUI/user/default/ph3_image_tool/` の作品データは削除しないでください。** ノードID、image / alpha / selection出力、作品形式version 1は保持しています。モデル・フォント・利用者作品は配布ZIPに含めません。
+**`ComfyUI/user/default/ph3_image_tool/` の作品データは削除しないでください。** main版のノード出力は image（合成画像）と alpha（不透明度）です。画像はエディターの［画像を追加］で取り込みます。旧版の image 入力と selection 出力への配線は削除されます。エディター内では引き続き選択範囲を使えます。モデル・フォント・利用者作品は配布ZIPに含めません。
 
-Install the ZIP's inner folder under `ComfyUI/custom_nodes/`, or clone the repository there. Save projects before upgrading, preserve `user/default/ph3_image_tool`, restart ComfyUI, then hard-refresh the browser. Existing node IDs, outputs and project format are retained.
+Install the ZIP's inner folder under `ComfyUI/custom_nodes/`, or clone the repository there. Save projects before upgrading, preserve `user/default/ph3_image_tool`, restart ComfyUI, then hard-refresh the browser. On main, import images with **Add image**. The node outputs the composite image and its alpha mask. Links to the former image input and selection output are removed when opening older workflows.
 
 ## 最初の操作
 
@@ -52,6 +52,22 @@ After generating a selection edit, open **Adjust boundary** from the candidate i
 MiniMax-H3-Imageでは `qwen3.5_9b_w4a8_gptq.safetensors` も選べます。同じ入力で両方から補助文を取得でき、ローカルの比較では処理時間の順序が測定回によって変わりました。まずは導入済みの方を使い、待ち時間や補助文の内容を見て選んでください。
 
 **Recommended for P-H3 Image:** `p-h3-image_prompt_upsampler_w4a8.safetensors`. MiniMax-H3-Image can use the same file or `qwen3.5_9b_w4a8_gptq.safetensors`. Put the file in `ComfyUI/models/text_encoders/` and select it under **Settings → Image models → Prompt enhancer (optional)**. Both enhancers returned usable prompts for the same selection edit, and their relative speed varied across local runs.
+
+### キャンバスを広げて生成 / Expand canvas with AI
+
+![上下と右に余白を追加したアウトペイントの操作画面](docs/images/expand-canvas-panel.png)
+
+**生成 → キャンバスを広げて生成** を開き、枠の辺や角をドラッグするか、上下左右に追加する幅をピクセルで入力します。指示欄は空欄のままでも元の風景の続きを生成できます。**プレビューを生成**で仕上がりを確認してから、**決定**で描き足し部分を別レイヤーに追加します。
+
+Open **Generate → Expand canvas with AI**. Drag an edge or corner, or enter the margins in pixels. Leave the prompt blank to continue the scene. Choose **Generate preview**, then **Apply extension** to add the new area as a separate layer and keep the original image intact.
+
+![上と右に店内を、下に人物と床を描き足した結果](docs/images/expand-canvas-result.webp)
+
+作例では元の880 × 1184 pxの画像を右310、上191、下203 px広げ、1190 × 1578 pxにしています。この機能はmainブランチで利用できます。
+
+**アウトペイント用LoRA（任意）**　MiniMax-H3-Image用の1500ステップ版は `minimax-h3-image-outpaint.safetensors` です。`ComfyUI/models/loras/` またはそのサブフォルダーに置き、上の画面の［アウトペイント用LoRA］で選んでください。作者の推奨は強度 **1.0**、生成解像度は約4 MPです。［なし］でも生成でき、ファイルと強度は作品内で生成モデルごとに記憶します。[作者の配布ページ・使い方（AusBoss）](https://huggingface.co/ausboss/MiniMax-H3-Image-Outpaint-LoRA)
+
+For the optional MiniMax-H3-Image outpaint LoRA, download the 1500-step file above into `ComfyUI/models/loras/`, then select it under **Outpaint LoRA (optional)**. Start with strength **1.0**. Choose **None** to generate without it.
 
 ## v0.9.3でできること
 

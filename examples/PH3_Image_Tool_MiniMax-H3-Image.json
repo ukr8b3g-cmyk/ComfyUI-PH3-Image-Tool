@@ -18,14 +18,7 @@
       "flags": {},
       "order": 0,
       "mode": 0,
-      "inputs": [
-        {
-          "name": "image",
-          "type": "IMAGE",
-          "shape": 7,
-          "link": null
-        }
-      ],
+      "inputs": [],
       "outputs": [
         {
           "name": "image",
@@ -36,11 +29,6 @@
         },
         {
           "name": "alpha",
-          "type": "MASK",
-          "links": null
-        },
-        {
-          "name": "selection",
           "type": "MASK",
           "links": null
         }

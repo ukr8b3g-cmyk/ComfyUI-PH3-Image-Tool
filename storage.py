@@ -167,6 +167,17 @@ class Store:
                 if not isinstance(value, str) or not 1 <= len(value) <= 128 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_." for c in value):
                     raise ToolError("INVALID_PROMPT_ID", "Invalid queued prompt identifier")
                 job["prompt_id"] = value
+            if changes.get("accept_outpaint_preview") is True and not job.get("outpaint_accepted"):
+                request = job["request"]
+                if (job["status"] != "succeeded" or request["mode"] != "outpaint"
+                        or not request.get("preview_only") or request.get("variant_of") or not job["results"]):
+                    raise ToolError("INVALID_JOB", "Only a finished outpaint preview can be confirmed")
+                from .output_saving import save_candidates
+                try:
+                    save_candidates(self, job, job["results"][:1])
+                except Exception as error:
+                    job["error"] = f"Image output save failed: {error}"
+                job["outpaint_accepted"] = True
             if "suppress_auto" in changes:
                 job["suppress_auto"] = changes["suppress_auto"] is True
             if "cancel_requested" in changes:
@@ -181,6 +192,8 @@ class Store:
     def finish_job(self, key, results=None, text=None, *, error=None):
         with self.lock:
             job = self.job(key)
+            if job.get("outpaint_accepted"):
+                return job
             # A cached/retried capture cannot append the same candidate twice.
             job.update(status="succeeded", completed_at=time.time())
             if error is None:

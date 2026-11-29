@@ -1,5 +1,5 @@
-import {isDecorationLayer} from './core.mjs?v=01bc95baa1764cb1';
-import {drawCanvasBackground} from './canvas-background.mjs?v=01bc95baa1764cb1';
+import {isDecorationLayer} from './core.mjs?v=3599d571002020b5';
+import {drawCanvasBackground} from './canvas-background.mjs?v=a593b933d3815a4a';
 import {drawSourceSpeed} from './source-speed.mjs?v=01bc95baa1764cb1';
 import {drawSourceBubble} from './source-bubbles.mjs?v=01bc95baa1764cb1';
 import {drawSourceText} from './source-text.mjs?v=01bc95baa1764cb1';

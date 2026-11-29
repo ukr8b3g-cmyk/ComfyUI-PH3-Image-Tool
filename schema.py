@@ -97,7 +97,7 @@ def asset_ids(value):
     def walk(item):
         if isinstance(item, dict):
             for key, val in item.items():
-                if key in {"asset", "mask_asset", "selection_asset", "composite_asset", "source_asset", "raw_asset", "result_asset"} and val:
+                if key in {"asset", "mask_asset", "selection_asset", "composite_asset", "source_asset", "raw_asset", "result_asset", "latent_source_asset"} and val:
                     result.add(identifier(val, "asset"))
                 else:
                     walk(val)
@@ -135,6 +135,13 @@ def validate_document(value):
             raise ToolError("INVALID_BACKGROUND", "Unknown canvas background pattern")
         if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(pattern.get("color", ""))):
             raise ToolError("INVALID_COLOR", "Invalid canvas pattern color")
+        if "anchor" in pattern:
+            anchor = pattern["anchor"]
+            if not isinstance(anchor, list) or len(anchor) != 4:
+                raise ToolError("INVALID_BACKGROUND", "Invalid canvas pattern placement")
+            for offset in anchor[:2]:
+                number(offset, 0, MAX_SIDE, "Background offset", integer=True)
+            dimensions(*anchor[2:])
         for key, (low, high) in BACKGROUND_PATTERN_FIELDS[kind].items():
             number(pattern.get(key), low, high, "Background " + key, integer=True)
     layers = doc.get("layers")
@@ -186,6 +193,11 @@ def validate_document(value):
         raise ToolError("INVALID_MODEL_ENGINE", "Unknown image model engine")
     number(settings.get("ph3_lora_strength", 1.0), -10, 10, "P-H3 LoRA strength")
     extra_loras(settings)
+    for prefix in ("", "h3_image_"):
+        name = settings.get(prefix + "outpaint_lora", "")
+        if not isinstance(name, str) or len(name) > 512:
+            raise ToolError("INVALID_LORA", "Invalid outpaint LoRA filename")
+        number(settings.get(prefix + "outpaint_lora_strength", 1), -10, 10, "Outpaint LoRA strength")
     for key in ('unload_on_switch', 'unload_after_generation'):
         if key in settings and not isinstance(settings[key], bool):
             raise ToolError('INVALID_SETTING', 'Expected a checkbox value for ' + key)

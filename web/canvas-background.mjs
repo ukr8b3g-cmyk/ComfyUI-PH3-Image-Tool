@@ -50,43 +50,65 @@ function repeatingTile(pattern) {
   return tile;
 }
 
+// Canvas gradients can dither differently at a new device-pixel origin. Retain
+// one pattern raster at its original origin, including after saving and reopening.
+let anchoredBackground = null;
+function originalBackground(width, height, background, pattern) {
+  const {anchor, ...recipe} = pattern;
+  const key = JSON.stringify([width, height, background, recipe]);
+  if (anchoredBackground?.key !== key) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    drawCanvasBackground(canvas.getContext('2d'), {width, height, background, background_pattern:recipe});
+    anchoredBackground = {key, canvas};
+  }
+  return anchoredBackground.canvas;
+}
+
 export function drawCanvasBackground(ctx, doc) {
   if (doc.transparent) return;
   const {width, height, background, background_pattern:pattern} = doc;
   ctx.save();
+  const [ox, oy, pw, ph] = pattern?.anchor || [0, 0, width, height];
+  ctx.translate(ox, oy);
   ctx.fillStyle = background;
   if (pattern?.type === 'linear-gradient') {
     const angle = pattern.angle * Math.PI / 180;
     const dx = Math.cos(angle), dy = Math.sin(angle);
-    const half = (Math.abs(width * dx) + Math.abs(height * dy)) / 2;
-    const x = width / 2, y = height / 2;
+    const half = (Math.abs(pw * dx) + Math.abs(ph * dy)) / 2;
+    const x = pw / 2, y = ph / 2;
     const gradient = ctx.createLinearGradient(x - dx * half, y - dy * half, x + dx * half, y + dy * half);
     gradient.addColorStop(0, background);
     gradient.addColorStop(1, pattern.color);
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(-ox, -oy, width, height);
   } else if (pattern?.type === 'radial-gradient') {
-    const x = width * pattern.centerX / 100, y = height * pattern.centerY / 100;
-    const gradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(width, height) * pattern.radius / 100);
+    const x = pw * pattern.centerX / 100, y = ph * pattern.centerY / 100;
+    const gradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(pw, ph) * pattern.radius / 100);
     gradient.addColorStop(0, background);
     gradient.addColorStop(1, pattern.color);
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(-ox, -oy, width, height);
   } else if (pattern && Object.hasOwn(BACKGROUND_PATTERNS, pattern.type)) {
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(-ox, -oy, width, height);
     // Draw a small repeating tile even at the maximum canvas size.
     const repeat = ctx.createPattern(repeatingTile(pattern), 'repeat');
     ctx.beginPath();
-    ctx.rect(0, 0, width, height);
+    ctx.rect(-ox, -oy, width, height);
     ctx.clip();
-    ctx.translate(width / 2, height / 2);
+    ctx.translate(pw / 2, ph / 2);
     ctx.rotate(pattern.angle * Math.PI / 180);
-    ctx.translate(-width / 2, -height / 2);
+    ctx.translate(-pw / 2, -ph / 2);
     ctx.fillStyle = repeat;
     const span = Math.hypot(width, height);
     ctx.fillRect(-span, -span, 3 * span, 3 * span);
   } else {
-    ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(-ox, -oy, width, height);
   }
   ctx.restore();
+  if (pattern?.anchor) {
+    ctx.clearRect(ox, oy, pw, ph);
+    ctx.drawImage(originalBackground(pw, ph, background, pattern), ox, oy);
+  }
 }

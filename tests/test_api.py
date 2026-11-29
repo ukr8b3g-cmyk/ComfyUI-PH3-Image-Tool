@@ -193,6 +193,33 @@ class APITests(unittest.IsolatedAsyncioTestCase):
             r=await self.client.post('/ph3_image_tool/encode',json={'asset':info['asset'],'format':kind,'webp_lossless':True})
             self.assertEqual(r.status,200);self.assertEqual(r.content_type,mime)
             image=Image.open(io.BytesIO(await r.read()));self.assertEqual(image.size,(24,20))
+    async def test_export_to_folder_matches_preview_and_keeps_prior_files(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        from support import load
+        root = Path(self.tmp.name)
+        other = root / "alternative"
+        other.mkdir()
+        location = load("output_locations").choose(self.store, str(other))["id"]
+        info = self.store.put_image(Image.new("RGBA", (24,20), (20,30,40,127)))
+        async def save(**data):
+            return await self.client.post("/ph3_image_tool/export/image", json=data)
+        with patch.object(load("output_locations"), "default_output", return_value=root):
+            for kind in ("png", "webp", "jpeg"):
+                data = dict(asset=info["asset"], format=kind, title="art")
+                preview = await self.client.post("/ph3_image_tool/encode", json=data)
+                raw = await preview.read()
+                for directory, dest, folder in [("pages/one", "", root/"pages"/"one"), ("", location, other)]:
+                    response = await save(**data, directory=directory, location=dest)
+                    self.assertEqual(response.status, 200)
+                    path = Path((await response.json())["path"])
+                    self.assertEqual(path.parent, folder)
+                    self.assertEqual(path.read_bytes(), raw)
+                    again = await save(**data, directory=directory, location=dest)
+                    self.assertNotEqual((await again.json())["path"], str(path))
+                    self.assertEqual(path.read_bytes(), raw)
+            self.assertEqual((await save(**data, directory="../escape")).status, 400)
+
     async def test_export_validates_options_and_origin(self):
         info=self.store.put_image(Image.new('RGB',(24,20),'blue'))
         r=await self.client.post('/ph3_image_tool/encode',json={'asset':info['asset'],'format':'gif'})

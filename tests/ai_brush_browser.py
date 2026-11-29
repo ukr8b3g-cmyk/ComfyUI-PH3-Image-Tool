@@ -62,6 +62,8 @@ def main(output, native=False):
             steps.fill('8');steps.press('Tab')
             fields.locator('[data-i18n-label=scheduler]').select_option('normal')
             settings.locator('.ph3-modal-actions button.primary').click()
+            expect(settings).to_be_visible()
+            settings.locator('[data-ph3-close]').click()
             expect(settings).to_have_count(0)
             assert page.evaluate('ph3Editor.snapshot().settings.unet_name') == MODELS['diffusion_models'][0]
             expect(generate).to_have_accessible_name('画像を生成')

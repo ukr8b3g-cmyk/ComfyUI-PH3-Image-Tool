@@ -27,17 +27,16 @@ class PH3ImageTool:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"project_id": ("STRING", {"default": ""}),
-                             "revision": ("INT", {"default": 0, "min": 0, "max": 2**31-1})},
-                "optional": {"image": ("IMAGE",)}}
-    RETURN_TYPES = ("IMAGE", "MASK", "MASK")
-    RETURN_NAMES = ("image", "alpha", "selection")
+                             "revision": ("INT", {"default": 0, "min": 0, "max": 2**31-1})}}
+    RETURN_TYPES = ("IMAGE", "MASK")
+    RETURN_NAMES = ("image", "alpha")
     FUNCTION = "execute"
     CATEGORY = "image/PH3 Image Tool"
     SEARCH_ALIASES = ["ComfyUI-PH3-Image-Tool", "P-H3 image", "PH3ImageTool"]
     OUTPUT_NODE = True
 
     @classmethod
-    def IS_CHANGED(cls, project_id, revision, image=None):
+    def IS_CHANGED(cls, project_id, revision):
         if not project_id:
             return float("nan")
         try:
@@ -46,18 +45,10 @@ class PH3ImageTool:
         except ToolError:
             return float("nan")
 
-    def execute(self, project_id, revision, image=None):
+    def execute(self, project_id, revision):
         store = get_store()
-        ui = {}
-        if image is not None:
-            # Capture an actual upstream tensor; never substitute an upstream LoadImage through transforms.
-            input_info = store.put_image(next(pil_images(image)))
-            ui["ph3_input"] = [input_info]
         if not project_id:
-            if image is None:
-                raise ValueError("Open PH3 Image Tool, create/import an image and use Save / Apply to Node first.")
-            rgb, alpha = tensor_image(store.image(input_info["asset"]))
-            return {"ui": ui, "result": (rgb, alpha, torch.zeros_like(alpha))}
+            raise ValueError("Open PH3 Image Tool, create/import an image and use Save / Apply to Node first.")
         record = store.read(project_id)
         if record["revision"] != revision:
             raise ValueError("Project revision changed. Reopen PH3 Image Tool and Apply to Node; stale output was refused.")
@@ -68,14 +59,8 @@ class PH3ImageTool:
         if flattened.size != (doc["width"], doc["height"]):
             raise ValueError("Committed preview size does not match the document")
         rgb, alpha = tensor_image(flattened)
-        selection = torch.zeros_like(alpha)
-        if doc.get("selection_asset"):
-            mask = store.image(doc["selection_asset"])
-            if mask.size != flattened.size:
-                raise ValueError("Selection size mismatch")
-            selection = torch.from_numpy(np.asarray(mask.getchannel("R"), dtype=np.float32).copy() / 255)[None]
-        ui["ph3_project"] = [{"id": project_id, "revision": revision, "asset": doc["composite_asset"]}]
-        return {"ui": ui, "result": (rgb, alpha, selection)}
+        ui = {"ph3_project": [{"id": project_id, "revision": revision, "asset": doc["composite_asset"]}]}
+        return {"ui": ui, "result": (rgb, alpha)}
 
 
 class PH3ImageToolAsset:

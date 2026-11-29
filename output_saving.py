@@ -38,6 +38,9 @@ def save_candidates(store,job,results,output_root=None):
             composite = source.copy()
             composite.alpha_composite(image, dest=(result['x'], result['y']))
             image = composite
+        if request.get('mode') == 'outpaint':
+            original = store.image(request.get('comparison_asset') or request['source_asset'])
+            image.paste(original, (request['padding']['left'], request['padding']['top']))
         for counter in range(10000):
             path=directory/(stem+(f'_{counter}' if counter else '')+'.webp')
             try:stream=path.open('xb')

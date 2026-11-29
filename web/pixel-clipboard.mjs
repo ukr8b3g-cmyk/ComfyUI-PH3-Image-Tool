@@ -1,4 +1,4 @@
-import {canvas,drawLayer,exportCanvas,toBlob,layerSelectionMask} from './render.mjs?v=01bc95baa1764cb1';
+import {canvas,drawLayer,exportCanvas,toBlob,layerSelectionMask} from './render.mjs?v=30111fb71c864e82';
 import {maskBounds,readMask,maskCanvas} from './selection.mjs?v=01bc95baa1764cb1';
 export const CLIPBOARD_LIMIT=64*1024*1024;
 // Render in document coordinates: the layer mask and selection coverage each

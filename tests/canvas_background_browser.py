@@ -200,9 +200,8 @@ def main(output):
         def node_pixels(saved):
             with patch.object(nodes, 'get_store', return_value=harness.store):
                 result = nodes.PH3ImageTool().execute(saved['id'], saved['revision'])['result']
-            rgb, alpha, selection = result
+            rgb, alpha = result
             assert tuple(rgb.shape) == (1, 128, 160, 3) and tuple(alpha.shape) == (1, 128, 160)
-            assert not selection.any()
             return np.rint(np.dstack((rgb[0].numpy(), alpha[0].numpy())) * 255).astype('uint8')
 
         def export(format_name, destination, alpha):
@@ -213,6 +212,7 @@ def main(output):
             assert preserve.is_checked() == alpha
             if format_name == 'webp':
                 modal.locator('input[data-i18n-label=webpLossless]').check()
+            modal.locator('[data-i18n-label=exportDestination]').select_option('browser')
             download = modal.get_by_role('button', name='この設定で書き出す', exact=True)
             expect(download).to_be_enabled()
             with page.expect_download() as event:

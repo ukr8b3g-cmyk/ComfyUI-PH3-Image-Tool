@@ -1,6 +1,6 @@
-import {clone} from './core.mjs?v=01bc95baa1764cb1';
-import {MANGA_DEFAULTS} from './manga-core.mjs?v=01bc95baa1764cb1';
-import {exportCanvas,toBlob} from './render.mjs?v=01bc95baa1764cb1';
+import {clone} from './core.mjs?v=3599d571002020b5';
+import {MANGA_DEFAULTS} from './manga-core.mjs?v=7c7dff3bf14daefa';
+import {exportCanvas,toBlob} from './render.mjs?v=30111fb71c864e82';
 import {inlineProgress} from './inline-progress.mjs?v=01bc95baa1764cb1';
 const el=(tag,cls='',text='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;};
 export async function openManga({layer,doc,cache,client,modal,tr,catalog,onApply,onGenerate,onAdopt,ph3=false,onClassic,shared}) {

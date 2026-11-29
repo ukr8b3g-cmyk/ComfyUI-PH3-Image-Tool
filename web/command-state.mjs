@@ -1,7 +1,7 @@
-import {NATIVE_IMAGE,hasGenerationSource,resolveGenerationMode} from './core.mjs?v=01bc95baa1764cb1';
+import {NATIVE_IMAGE,hasGenerationSource,resolveGenerationMode} from './core.mjs?v=3599d571002020b5';
 
 // UI eligibility only. Command handlers retain their validation and race guards.
-export function commandState(key,{doc,selected,hasSelection=false,clipboard=null,history={},modelsReady=true,enhancerAvailable=true,mode='new',inputAsset=null}){
+export function commandState(key,{doc,selected,hasSelection=false,clipboard=null,history={},modelsReady=true,enhancerAvailable=true,mode='new'}){
  const layers=doc.layers,index=layers.findIndex(l=>l.id===selected),layer=layers[index],visible=layers.filter(l=>l.visible),images=visible.filter(l=>l.type==='image'),image=layer?.type==='image'?layer:images.length===1?images[0]:null;
  const room=layers.length<256,editable=!image?'needImage':image.locked?'lockedHint':!image.visible?'needVisibleImage':null;
  const hasSource=hasGenerationSource(doc),scope=resolveGenerationMode(mode,hasSource,hasSelection);
@@ -26,10 +26,10 @@ export function commandState(key,{doc,selected,hasSelection=false,clipboard=null
  case 'changeSelectionColor':case 'retouchbrightness_contrast':case 'retouchcurves':case 'retouchhue_saturation':case 'fillSelection':case 'copySelection':reason=editable||(!room?'layerCapacity':null);break;
  case 'deleteSelection':reason=editable||selection;break;
  case 'pixelEraser':reason=choose||(layer.type==='image'?editable:'needImage');break;
+ case 'outpaint':reason=!hasSource?'needImage':!room?'layerCapacity':!modelsReady?'setupFirst':null;break;
  case 'generateSelection':reason=!modelsReady?'setupFirst':selection||(!hasSource?'needImage':null);break;
  case 'letteringSelection':reason=selection||(!room?'layerCapacity':null);break;
  case 'image':case 'addText':case 'bubble':case 'speed':case 'frame':case 'sourceStamps':case 'aiLettering':reason=!room?'layerCapacity':null;break;
- case 'input':reason=!inputAsset?'noNodeInput':!room?'layerCapacity':null;break;
  case 'addReference':reason=(doc.references?.length||0)>=7?'referenceCapacity':null;break;
  case 'undo':reason=!history.past?.length?'nothingUndo':null;break;
  case 'redo':reason=!history.future?.length?'nothingRedo':null;break;

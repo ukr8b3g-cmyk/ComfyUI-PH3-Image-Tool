@@ -15,7 +15,7 @@ from .processing import comic, color_cutout, selection_cutout, onnx_cutout, COMI
 from . import cutout_model as cutout_weights
 from .runtime import TOOL_VERSION, get_store, model_catalog
 from . import lettering
-from .exporting import encode_image
+from .exporting import encode_image, save_export
 from .manga import available as manga_available, store_finish
 
 BASE = "/ph3_image_tool"
@@ -293,6 +293,13 @@ def register_routes(routes, store_provider=get_store, catalog_provider=model_cat
                 raise ToolError("INVALID_ACTION", "Unknown image action")
             return store.put_image(output)
         return web.json_response(await asyncio.to_thread(work))
+
+    @routes.post(BASE + "/export/image")
+    @guarded
+    async def export_image(request):
+        payload = await json_body(request)
+        result = await asyncio.to_thread(save_export, store_provider(), payload)
+        return web.json_response(result)
 
     @routes.post(BASE + "/encode")
     @guarded

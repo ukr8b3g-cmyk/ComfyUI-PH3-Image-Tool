@@ -1,16 +1,17 @@
-import {commandState} from './command-state.mjs?v=8c89be95daadb8f3';
-import {capturePixels,erasedMask,CLIPBOARD_LIMIT} from './pixel-clipboard.mjs?v=01bc95baa1764cb1';
-import {historySelection,CANVAS_BACKGROUND_LAYER,hasGenerationSource,resolveGenerationMode,imageInsertionIndex,isDecorationLayer} from './core.mjs?v=86c0884401bb0c59';
-import {candidatePreview} from './candidate-preview.mjs?v=94a969568532cb1e';
+import {outpaintFrame} from './outpaint-frame.mjs?v=9c3d80cecd0c3672';
+import {commandState} from './command-state.mjs?v=22446bd417a71b17';
+import {capturePixels,erasedMask,CLIPBOARD_LIMIT} from './pixel-clipboard.mjs?v=cb3da198b3172441';
+import {historySelection,CANVAS_BACKGROUND_LAYER,hasGenerationSource,resolveGenerationMode,imageInsertionIndex,isDecorationLayer} from './core.mjs?v=3599d571002020b5';
+import {candidatePreview} from './candidate-preview.mjs?v=6e95c1919cffecea';
 import {reconcileJob} from './job-presence.mjs?v=01bc95baa1764cb1';
-import {editableRetouch,bakeRetouch} from './edit-provenance.mjs?v=01bc95baa1764cb1';
+import {editableRetouch,bakeRetouch} from './edit-provenance.mjs?v=e6f26dfc33a94da7';
 import {actionTone,brushShortcut,draggedBrush} from './ui-controls.mjs?v=01bc95baa1764cb1';
 import {brushOverlay} from './brush-overlay.mjs?v=01bc95baa1764cb1';
 import {adjustedPixels,strokeCoverage,paintedPixels,localePreference} from './selection-edit.mjs?v=01bc95baa1764cb1';
 import {retouchControls} from './retouch-ui.mjs?v=01bc95baa1764cb1';
 import {chooseOutputFolder} from './folder-ui.mjs?v=01bc95baa1764cb1';
 import {QUICK_COLORS,colorControl} from './color-swatches.mjs?v=01bc95baa1764cb1';
-import {openLettering} from './lettering-ui.mjs?v=01bc95baa1764cb1';
+import {openLettering} from './lettering-ui.mjs?v=b8c8381f038177bb';
 import {visibleJobs} from './job-review.mjs?v=01bc95baa1764cb1';
 import {sharedProgress} from './inline-progress.mjs?v=01bc95baa1764cb1';
 import {fitTextBox,textLayoutSignature} from './source-text.mjs?v=01bc95baa1764cb1';
@@ -18,18 +19,18 @@ import {cancelGeneration,confirmStopped} from './job-cancel.mjs?v=01bc95baa1764c
 import {editorShortcut} from './shortcuts.mjs?v=01bc95baa1764cb1';
 import {STAMP_ASSETS} from './source-assets.mjs?v=01bc95baa1764cb1';
 import {groupFonts,loadFont,prepareFonts} from './source-fonts.mjs?v=01bc95baa1764cb1';
-import {ensureLayerCapacity,moveLayerRelative,clone,uid,makeLayer,History,checkSize,checkNewSize,hitLayer,localPoint,worldPoint,candidateMatches,layerFromCandidate,addLetteringLayer,reorder,randomSeed,safeSeed,insertImageLayer,setPromptValue,suggestInstalledPH3Models,ph3ModelReadiness,imageModelMissingNodes,NATIVE_IMAGE} from './core.mjs?v=86c0884401bb0c59';
+import {ensureLayerCapacity,moveLayerRelative,clone,uid,makeLayer,History,checkSize,checkNewSize,hitLayer,localPoint,worldPoint,candidateMatches,layerFromCandidate,addLetteringLayer,reorder,randomSeed,safeSeed,insertImageLayer,setPromptValue,suggestInstalledPH3Models,ph3ModelReadiness,imageModelMissingNodes,NATIVE_IMAGE} from './core.mjs?v=3599d571002020b5';
 import {selectionBoundary,floodSelect,colorRangeMask,featherMask,selectionOperation,combineMasks,rectangleMask,ellipseMask,polygonMask,strokeMask,invertMask,maskBounds,maskCanvas,readMask} from './selection.mjs?v=01bc95baa1764cb1';
-import {RasterCache,imageRasterKey,previewRasterKey,modifiedRaster,canvas,drawDocument,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=01bc95baa1764cb1';
-import {BACKGROUND_PATTERNS,newBackgroundPattern,drawCanvasBackground} from './canvas-background.mjs?v=01bc95baa1764cb1';
+import {RasterCache,imageRasterKey,previewRasterKey,modifiedRaster,canvas,drawDocument,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=30111fb71c864e82';
+import {BACKGROUND_PATTERNS,newBackgroundPattern,drawCanvasBackground} from './canvas-background.mjs?v=a593b933d3815a4a';
 import {BUBBLES,SFX,SYMBOLS,FRAMES,COMIC,SPEEDS,TEXT_STYLES} from './presets.mjs?v=01bc95baa1764cb1';
-import {t,nativeReferenceError} from './i18n.mjs?v=31e53be3a61acf19';
+import {t,nativeReferenceError} from './i18n.mjs?v=091f58e44bae5817';
 import {toScreen,toDocument,anchoredView,fitView,wheelPixels,visibleHandlePoints,resizeLayer} from './viewport.mjs?v=01bc95baa1764cb1';
-import {icon,presetOptions,presetThumbnail,layerThumbnail} from './graphics.mjs?v=01bc95baa1764cb1';
-import {openProcessing} from './processing-ui.mjs?v=ea48ccf0c1913607';
-import {openSelectionBlend} from './selection-blend-ui.mjs?v=91648bd1838386b0';
-import {openManga} from './manga-ui.mjs?v=01bc95baa1764cb1';
-import {addMangaLayers} from './manga-core.mjs?v=86c0884401bb0c59';
+import {icon,presetOptions,presetThumbnail,layerThumbnail} from './graphics.mjs?v=4d3723c3c3c1f519';
+import {openProcessing} from './processing-ui.mjs?v=58baf94a3265918e';
+import {openSelectionBlend} from './selection-blend-ui.mjs?v=91d751dd65211e77';
+import {openManga} from './manga-ui.mjs?v=70b57db252a50638';
+import {addMangaLayers} from './manga-core.mjs?v=7c7dff3bf14daefa';
 
 const styleURL=new URL('./style.css'+new URL(import.meta.url).search,import.meta.url).href;
 const GENERATION_MODE_LABELS={auto:'generationAuto',selection:'partial',full:'full',new:'newImage'};
@@ -38,7 +39,7 @@ const el=(tag,cls='',text=null)=>{const e=document.createElement(tag);if(cls)e.c
 function download(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function filePicker(accept,multiple=false){return new Promise(resolve=>{const input=document.createElement('input');input.type='file';input.accept=accept;input.multiple=multiple;input.onchange=()=>resolve([...input.files]);input.oncancel=()=>resolve([]);input.click();});}
 
-export async function openStudio({client,projectId='',inputAsset=null,onApply=null,onClose=null,hostLocale=null,onGenerationJob=null,initialModelEngine=null,initialModelFiles=null}) {
+export async function openStudio({client,projectId='',onApply=null,onClose=null,hostLocale=null,onGenerationJob=null,initialModelEngine=null,initialModelFiles=null}) {
   if(!document.querySelector('link[data-ph3-tool]')){const link=el('link');link.rel='stylesheet';link.href=styleURL;link.dataset.ph3Tool='1';await new Promise((resolve,reject)=>{link.onload=resolve;link.onerror=()=>{link.remove();reject(Error('Editor styles could not be loaded'));};document.head.append(link);});}
   let record=projectId?await client.get('/projects/'+projectId):await client.post('/projects',{});
   let doc=clone(record.document);
@@ -65,7 +66,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   let closed=false,detached=false,busy=0,gesture=null,selection=new Uint8ClampedArray(doc.width*doc.height),rasters=new Map();
   let renderToken=0,pollTimer=null,draftTimer=null,selectionEpoch=0,pan=null,space=false,bgSeed=null;
   let jobs=[],currentJobs=new Map(),activeTab='generate',catalog=null,selectionRaster=null,selectionEdge=null;
-  let results=[],selectedResult=null,canvasComparison=null;
+  let results=[],selectedResult=null,canvasComparison=null,onOutpaintJob=null;
   const history=new History(doc.settings.history_limit||40),cache=new RasterCache(k=>client.assetURL(k)),abort=new AbortController();
   const events={signal:abort.signal};
   const localeTimer=setInterval(()=>{if(!closed&&(doc.settings.locale_mode||'auto')==='auto'&&localePreference(doc.settings,hostLanguage())!==doc.settings.locale){syncLocale();localize();}},1000);abort.signal.addEventListener('abort',()=>clearInterval(localeTimer),{once:true});const textMeasure=canvas(1,1).getContext('2d');
@@ -208,7 +209,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     const enhancerAvailable=native?!!catalog?.native_enhancer_available&&catalog.text_encoders?.includes(doc.settings.h3_image_enhancer_name):catalog?.enhancer_available!==false;
     return {doc,selected,hasSelection:hasSelectionPixels(),clipboard:layerClipboard,history,
       modelsReady:catalog?ph3ModelReadiness(doc.settings,catalog).ready:true,enhancerAvailable,
-      mode:root.querySelector('[data-i18n-label=mode]')?.value||'auto',inputAsset};
+      mode:root.querySelector('[data-i18n-label=mode]')?.value||'auto'};
   }
   function setCommandState(b,context=commandContext()){const state=commandState(b.dataset.i18n,context);if(!state)return;const key=b.dataset.i18n,help=tr(key+'Help')===key+'Help'?tr(key):tr(key+'Help');b.disabled=!!busy||state.disabled;b.title=state.disabled?tr(state.reason):help;b.setAttribute('aria-description',b.title);}
   function buttonLabel(b,key){
@@ -265,7 +266,12 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     if(display.width!==pw||display.height!==ph){display.width=pw;display.height=ph;}
     display.style.width=`${doc.width}px`;display.style.height=`${doc.height}px`;display.style.transform=`translate(calc(-50% + ${view.x}px),calc(-50% + ${view.y}px)) rotate(${view.angle}deg) scale(${zoom})`;
     const ctx=display.getContext('2d');ctx.setTransform(scale,0,0,scale,0,0);
-    if(canvasComparison&&canvasComparison.width===doc.width&&canvasComparison.height===doc.height){canvasComparison.draw(ctx);return;}
+    if(canvasComparison){
+      const previewScale=Math.min(doc.width/canvasComparison.width,doc.height/canvasComparison.height);
+      ctx.clearRect(0,0,doc.width,doc.height);ctx.save();
+      ctx.translate((doc.width-canvasComparison.width*previewScale)/2,(doc.height-canvasComparison.height*previewScale)/2);
+      ctx.scale(previewScale,previewScale);canvasComparison.draw(ctx);ctx.restore();return;
+    }
     drawDocument(ctx,doc,rasters);if(paintPreview)ctx.drawImage(paintPreview,0,0);
     if(selection.some(x=>x>0)){
       // Draw only the selection boundary so the preview shows the real image colors.
@@ -355,13 +361,40 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   }
   async function exportProject(){await withBusy(async()=>{await saveRecord(true);download(await client.archive(record.id),(doc.title||'project')+'.ph3tool');});}
   async function exportImage(){
-    const snapshot=clone(doc),{body,actions,finish,box}=modal(tr('export'),{maximizable:true});box.classList.add('ph3-export-modal');
+    let writing=false;
+    const snapshot=clone(doc),{body,actions,finish,box}=modal(tr('export'),{maximizable:true,canDismiss:()=>!writing});box.classList.add('ph3-export-modal');
     let active=true,token=0,blob=null,encodedKey='',timer=null,url=null;
     box.addEventListener('ph3-close',()=>{active=false;token++;clearTimeout(timer);if(url)URL.revokeObjectURL(url);},{once:true});
     const options={format:doc.settings.export_format||'webp',quality:Math.round((doc.settings.export_quality??.8)*100),png_compression:doc.settings.png_compression??6,webp_lossless:!!doc.settings.webp_lossless,preserve_alpha:doc.transparent,matte:doc.background.slice(0,7)};
     const frame=el('div','ph3-export-preview'),img=el('img');img.alt=tr('exportPreview');frame.append(img);body.append(frame);
     const formatRow=el('div','ph3-format-row');body.append(formatRow);const rows=el('div');body.append(rows);const size=el('div','ph3-export-size',tr('working'));size.setAttribute('role','status');body.append(size);
     const saveFile=el('button','primary',tr('downloadImage'));saveFile.disabled=true;actions.prepend(saveFile);
+    const dest=optionsSelect([['configured',tr('configuredFolder')],['custom',tr('oneTimeFolder')],['browser',tr('browserDownload')]],'configured');
+    field(body,'exportDestination',dest,true);
+    const pathLabel=el('div','ph3-output-path');pathLabel.setAttribute('role','status');
+    let configured=null,custom=null,locationError='';
+    const pick=button('chooseFolder',()=>chooseOutputFolder({client,modal,button,tr,start:custom?.path||configured?.root||'',onChoose:value=>{custom=value;syncDestination();}}));
+    body.append(pathLabel,pick);
+    function syncDestination(){
+      const chosen=dest.value==='custom'?custom:configured;
+      pathLabel.hidden=dest.value==='browser';pick.hidden=dest.value!=='custom';
+      pathLabel.textContent=chosen?.path||(dest.value==='custom'?tr('chooseFolder'):locationError||tr('working'));
+      pathLabel.title=pathLabel.textContent;
+      saveFile.disabled=writing||!blob||(dest.value!=='browser'&&!chosen);
+    }
+    dest.onchange=()=>{syncDestination();if(dest.value==='custom'&&!custom)pick.click();};
+    async function loadDestination(){
+      try{
+        const info=await client.get('/output/locations');
+        const id=snapshot.settings.output_location||'',root=id?info.locations.find(x=>x.id===id)?.path:info.default;
+        if(!root)throw Error(tr('outputMissing'));
+        const directory=(snapshot.settings.save_image_directory||'').trim().replaceAll('\\','/').replace(/\/$/,'');
+        const sep=root.includes('\\')?'\\':'/';
+        configured={id,root,directory,path:directory?root.replace(/[\\/]$/,'')+sep+directory.replaceAll('/',sep):root};
+      }catch(error){locationError=error.message;}
+      if(active)syncDestination();
+    }
+    syncDestination();loadDestination();
     const exportAssets=new Map();
     const useBackground=config=>!!snapshot.background_pattern&&!snapshot.transparent&&(config.format==='jpeg'||!config.preserve_alpha);
     function exportAsset(background){
@@ -383,7 +416,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
         if(url)URL.revokeObjectURL(url);
         url=URL.createObjectURL(blob);img.src=url;
         size.textContent=`${snapshot.width} × ${snapshot.height} px · ${blob.size<1048576?(blob.size/1024).toFixed(1)+' KB':(blob.size/1048576).toFixed(2)+' MB'}`;
-        saveFile.disabled=false;
+        syncDestination();
       }catch(error){
         if(!active||serial!==token)return;
         size.textContent=error.message;size.classList.add('error');throw error;
@@ -402,7 +435,24 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       rows.append(backgroundHelp,el('p','ph3-small',tr('transparentHelp')));syncMatte();
     }
     for(const format of ['png','webp','jpeg']){const b=el('button','ph3-format-card',format==='webp'?'WebP':format.toUpperCase());b.dataset.format=format;b.onclick=()=>{options.format=format;refresh();changed();};formatRow.append(b);}
-    saveFile.onclick=()=>{if(!blob||encodedKey!==JSON.stringify(options))return;download(blob,(snapshot.title||'image').replace(/[\\/:*?"<>|]/g,'_')+'.'+(options.format==='jpeg'?'jpg':options.format));commit(d=>{d.settings.export_format=options.format;d.settings.export_quality=options.quality/100;d.settings.png_compression=options.png_compression;d.settings.webp_lossless=options.webp_lossless;},{canvasChange:false,refresh:false});finish();status(tr('exported'));};
+    saveFile.onclick=async()=>{
+      if(saveFile.disabled||!blob||encodedKey!==JSON.stringify(options))return;
+      writing=true;body.inert=true;syncDestination();
+      try{
+        let saved='';
+        if(dest.value==='browser'){
+          download(blob,(snapshot.title||'image').replace(/[\\/:*?"<>|]/g,'_')+'.'+(options.format==='jpeg'?'jpg':options.format));
+        }else{
+          const chosen=dest.value==='custom'?custom:configured;
+          const asset=await exportAsset(useBackground(options));
+          const result=await client.post('/export/image',{asset:asset.asset,...options,title:snapshot.title,location:chosen.id,directory:chosen.directory||''});
+          saved=result.path;
+        }
+        commit(d=>{d.settings.export_format=options.format;d.settings.export_quality=options.quality/100;d.settings.png_compression=options.png_compression;d.settings.webp_lossless=options.webp_lossless;},{canvasChange:false,refresh:false});
+        finish();status(saved?tr('exported')+' · '+saved:tr('exported'));
+      }catch(error){size.textContent=error.message;size.classList.add('error');}
+      finally{writing=false;body.inert=false;syncDestination();}
+    };
     refresh();await encode();
   }
   async function switchRecord(next){selectionRecall=null;retouchSession=null;paintPreview=null;clearTimeout(draftTimer);record=next;doc=clone(next.document);savedText=JSON.stringify(doc);draftRecovery=readDraftRecovery(record);selected=null;history.clear();cache.dispose();jobs=[];currentJobs.clear();await restoreSelection();syncPrompt();localize();await loadJobs();await renderAll();fit();suggestModels();offerDraftRecovery();}
@@ -438,7 +488,6 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     await withBusy(async()=>{for(const f of files){const info=await client.upload(f,f.name);await addImage(info,f.name.replace(/\.[^.]+$/,''));}});status(tr('loaded'));
   }
   async function importStamp(){const files=await filePicker('image/png,image/webp',true);if(!files.length)return;ensureLayerCapacity(doc,files.length);await withBusy(async()=>{for(const file of files){const info=await client.upload(file,file.name);const scale=Math.min(doc.width*.3/info.width,doc.height*.3/info.height,1);addObject('image',{asset:info.asset,name:file.name,w:info.width*scale,h:info.height*scale,decoration:true});}});status(tr('loaded'));}
-  async function importInput(){if(!inputAsset){status(tr('noInput'),true);return;}await withBusy(()=>addImage(inputAsset,'ComfyUI input'));}
   function addObject(type,overrides={}){
     ensureLayerCapacity(doc);
     commit(d=>{const layer=makeLayer(type,d.width,d.height,overrides);d.layers.push(layer);selected=layer.id;});tool='move';setTool('move');showTab('properties');
@@ -979,7 +1028,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     let outsideDown=false;
     overlay.addEventListener('pointerdown',e=>outsideDown=e.target===overlay);
     overlay.addEventListener('click',e=>{if(dismissOutside&&outsideDown&&e.target===overlay&&!busy)dismiss();outsideDown=false;});
-    const header=el('header','ph3-modal-header'),topClose=el('button','',tr('close'));topClose.dataset.ph3Close='';topClose.setAttribute('aria-label',tr('close'));topClose.onclick=dismiss;header.append(heading);if(!maximizable)box.style.resize='none';if(!side&&maximizable){const maximize=el('button','',tr('maximize'));maximize.setAttribute('aria-label',tr('maximize'));const setMaximized=active=>{box.classList.toggle('ph3-maximized',active);maximize.textContent=tr(active?'restoreWindow':'maximize');maximize.setAttribute('aria-label',maximize.textContent);maximize.setAttribute('aria-pressed',String(active));};setMaximized(initialMaximized);maximize.onclick=()=>{modalMaximized=!box.classList.contains('ph3-maximized');setMaximized(modalMaximized);try{localStorage.setItem('ph3-tool:modal-maximized',String(modalMaximized));}catch{}};header.append(maximize);header.ondblclick=e=>{if(e.target===header||e.target===heading)maximize.click();};const observer=new ResizeObserver(()=>box.style.setProperty('--ph3-dialog-height',box.getBoundingClientRect().height+'px'));observer.observe(box);box.addEventListener('ph3-close',()=>observer.disconnect(),{once:true});}header.append(topClose);box.append(header,body,actions);
+    const header=el('header','ph3-modal-header'),topClose=el('button','',tr('close'));topClose.dataset.ph3Close='';topClose.setAttribute('aria-label',tr('close'));topClose.onclick=dismiss;header.append(heading);if(!maximizable)box.style.resize='none';if(!side&&maximizable){const maximize=el('button','',tr('maximize'));maximize.dataset.ph3Maximize='';maximize.setAttribute('aria-label',tr('maximize'));const setMaximized=active=>{box.classList.toggle('ph3-maximized',active);maximize.textContent=tr(active?'restoreWindow':'maximize');maximize.setAttribute('aria-label',maximize.textContent);maximize.setAttribute('aria-pressed',String(active));};setMaximized(initialMaximized);maximize.onclick=()=>{modalMaximized=!box.classList.contains('ph3-maximized');setMaximized(modalMaximized);try{localStorage.setItem('ph3-tool:modal-maximized',String(modalMaximized));}catch{}};header.append(maximize);header.ondblclick=e=>{if(e.target===header||e.target===heading)maximize.click();};const observer=new ResizeObserver(()=>box.style.setProperty('--ph3-dialog-height',box.getBoundingClientRect().height+'px'));observer.observe(box);box.addEventListener('ph3-close',()=>observer.disconnect(),{once:true});}header.append(topClose);box.append(header,body,actions);
     if(side){overlay.classList.add('ph3-drawer-overlay');box.classList.add('ph3-drawer');drawer=finish;}overlay.append(box);root.append(overlay);shared.mount(header,topClose);box.tabIndex=-1;box.focus();
     box.addEventListener('ph3-background',()=>{overlay.hidden=true;shared.mount(top,progressHome.nextSibling);viewport.focus();});
     box.addEventListener('ph3-foreground',()=>{if(ended)return;overlay.hidden=false;shared.mount(header,topClose);box.focus();});
@@ -1002,10 +1051,10 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   }
   async function settings(){
     try{catalog=await client.get('/capabilities');}catch(error){if(!catalog)throw error;}
-    const draft={save_generated_images:true,save_image_directory:'',mouse_undo:true,ph3_lora_strength:1,...clone(doc.settings)},{body,actions,finish,box}=modal(tr('settings'),{maximizable:true});
+    const draft={save_generated_images:true,save_image_directory:'',mouse_undo:true,ph3_lora_strength:1,...clone(doc.settings)},{body,actions,box}=modal(tr('settings'),{maximizable:true});
     draft.extra_loras=Array.from({length:2},(_,i)=>({enabled:false,name:'',strength:1,...draft.extra_loras?.[i]}));
-    const originalCanvas={background:doc.background,transparent:doc.transparent};let applied=false;
-    box.addEventListener('ph3-close',()=>{if(!applied){Object.assign(doc,originalCanvas);renderToken++;draw();}});
+    const originalCanvas={background:doc.background,transparent:doc.transparent};
+    box.addEventListener('ph3-close',()=>{Object.assign(doc,originalCanvas);renderToken++;draw();});
     body.append(el('h3','',tr('imageOutput')));const outputGroup=el('div','ph3-output-settings');body.append(outputGroup);
     const saveToggle=inputControl(draft.save_generated_images,'checkbox');field(outputGroup,'autoSaveImages',saveToggle);
     const locationLabel=el('div','ph3-output-path',tr('working'));outputGroup.append(locationLabel);
@@ -1131,6 +1180,9 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       sliderField(group,'loraStrength',slot.strength,v=>slot.strength=v,-10,10,.05);
       const sync=()=>{slot.enabled=enabled.checked;file.disabled=!slot.enabled;for(const c of group.querySelectorAll('.ph3-range-control input'))c.disabled=!slot.enabled;};enabled.onchange=sync;sync();
     }
+    for(const [parent,prefix] of [[ph3Controls,''],[nativeControls,'h3_image_']]){
+      modelField(parent,prefix+'outpaint_lora','outpaintLora','loras','noExtraLora');
+    }
     const sampler=optionsSelect((catalog.samplers||[]).map(x=>[x,x]),draft.sampler);sampler.onchange=()=>draft.sampler=sampler.value;field(ph3Controls,'sampler',sampler);
     const sigmas=el('textarea');sigmas.value=draft.sigmas;sigmas.onchange=()=>draft.sigmas=sigmas.value;field(ph3Controls,'sigmas',sigmas,true);
     const seed=inputControl(draft.seed);seed.onchange=()=>draft.seed=seed.value;field(body,'seed',seed);
@@ -1139,6 +1191,8 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     if(catalog.cutout?.model_available)cutoutModels.push('ISNet');
     if(catalog.cutout?.inspyrenet_available)cutoutModels.push('InSPyReNet');
     body.append(el('p','ph3-small',catalog.cutout?.onnx_available&&cutoutModels.length?tr('cutoutModelsReady')+': '+cutoutModels.join(', '):tr('cutoutUnavailable')));
+    const appliedNotice=el('span','ph3-small');appliedNotice.setAttribute('role','status');actions.append(appliedNotice);
+    const clearNotice=()=>{appliedNotice.textContent='';};box.addEventListener('input',clearNotice);
     const ok=el('button','primary',tr('ok'));ok.onclick=async()=>{try{
       if(!checkSubfolder()){outputSub.focus();outputSub.reportValidity();return;}
       const width=Number(w.value),height=Number(h.value);if(width!==doc.width||height!==doc.height)checkNewSize(width,height);else checkSize(width,height);draft.seed=safeSeed(draft.seed);draft.history_limit=Math.round(Math.min(100,Math.max(5,draft.history_limit||40)));
@@ -1161,8 +1215,8 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
         }
       }
       const canvasBackground=background.value,canvasTransparent=transparent.checked;Object.assign(doc,originalCanvas);
-      commit(d=>{if(d.width!==width||d.height!==height){d.width=width;d.height=height;d.selection_asset=null;selection=new Uint8ClampedArray(width*height);invalidate();}d.title=title.value.slice(0,200)||'Untitled';d.settings=draft;d.transparent=canvasTransparent;d.background=canvasBackground;});
-      history.limit=draft.history_limit;applied=true;finish();localize();syncPrompt();fit();status(tr('ready'));
+      if(width!==doc.width||height!==doc.height||(title.value.slice(0,200)||'Untitled')!==doc.title||JSON.stringify(doc.settings)!==JSON.stringify(draft)||canvasBackground!==doc.background||canvasTransparent!==doc.transparent)commit(d=>{if(d.width!==width||d.height!==height){d.width=width;d.height=height;if(d.background_pattern)delete d.background_pattern.anchor;d.selection_asset=null;selection=new Uint8ClampedArray(width*height);invalidate();}d.title=title.value.slice(0,200)||'Untitled';d.settings=clone(draft);d.transparent=canvasTransparent;d.background=canvasBackground;});
+      history.limit=draft.history_limit;Object.assign(originalCanvas,{background:canvasBackground,transparent:canvasTransparent});localize();syncPrompt();fit();ok.textContent=tr('ok');appliedNotice.textContent=tr('settingsApplied');status(tr('ready'));
       if(Object.keys(releaseNames).length){
         try{await client.queue({'1':{class_type:'PH3ImageToolReleaseModels',inputs:{project_id:record.id,...releaseNames}}});}
         catch(error){generationFailure(error);}
@@ -1232,6 +1286,163 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       let job;await withBusy(async()=>{await saveRecord(true);const result=await client.post('/projects/'+record.id+'/lettering/finish',{...payload,revision:record.revision,save:true});job=result.job;jobs.unshift(job);renderJobs();status(tr('ready'));});return job;
     },onAdopt:async(job,index)=>{if(projectId!==record.id)throw Error(tr('processingConflict'));return adopt(job,index,true);}});
   }
+  async function outpaintDialog(){
+    const {body,actions,finish,box}=modal(tr('outpaint'),{maximizable:true});
+    box.classList.add('ph3-outpaint-dialog');
+    const snapshot=clone(doc),stage=el('div','ph3-outpaint-stage'),controls=el('div','ph3-outpaint-controls');
+    stage.tabIndex=0;stage.style.cursor='grab';stage.setAttribute('aria-label',tr('outpaint'));
+    body.append(stage,controls);
+    controls.append(el('p','ph3-small',tr('outpaintDragHint')));
+    const inputs={},padding=()=>Object.fromEntries(Object.entries(inputs).map(([side,input])=>[side,input.valueAsNumber]));
+    for(const [side,key] of [['left','outpaintLeft'],['right','outpaintRight'],['top','outpaintTop'],['bottom','outpaintBottom']]){
+      const input=inputControl(0,'number');
+      input.min=0;input.max=8192;input.step=1;field(controls,key,input);inputs[side]=input;
+    }
+    const prefix=snapshot.settings.model_engine===NATIVE_IMAGE?'h3_image_':'';
+    const nameKey=prefix+'outpaint_lora',strengthKey=prefix+'outpaint_lora_strength';
+    const saved=snapshot.settings[nameKey]||'',names=new Set(catalog?.loras||[]);
+    if(saved)names.add(saved);
+    const lora=optionsSelect([['',tr('noExtraLora')],...[...names].map(name=>[name,name])],saved);
+    const strength=inputControl(snapshot.settings[strengthKey]??1,'number');
+    strength.min=-10;strength.max=10;strength.step='any';
+    field(controls,'outpaintLora',lora,true);
+    field(controls,'outpaintLoraStrength',strength);
+    function rememberLora(){
+      doc.settings[nameKey]=lora.value;
+      if(Number.isFinite(strength.valueAsNumber)&&strength.validity.valid)doc.settings[strengthKey]=strength.valueAsNumber;
+      stashDraft();updateToolbar();update();
+    }
+    lora.onchange=rememberLora;strength.onchange=rememberLora;
+    const description=el('textarea');description.maxLength=16000;description.placeholder=tr('outpaintHint');
+    field(controls,'outpaintPrompt',description,true);
+    const size=el('output','ph3-small');size.setAttribute('aria-live','polite');controls.append(size);
+    const notice=el('p','ph3-small');notice.setAttribute('role','status');controls.append(notice);
+    let artwork=null,showFrame=null,running=false,waitingId=null,review=null;
+    const states=[padding()];let step=0;
+    const undo=el('button','',tr('undo')),redo=el('button','',tr('redo'));
+    undo.title='Ctrl+Z';redo.title='Ctrl+Shift+Z / Ctrl+Y';
+    function remember(){
+      const next=padding();
+      if(!Object.values(next).every(v=>Number.isInteger(v)&&v>=0))return;
+      try{checkSize(snapshot.width+next.left+next.right,snapshot.height+next.top+next.bottom);}catch{return;}
+      if(Object.keys(next).every(side=>next[side]===states[step][side]))return;
+      states.splice(step+1,Infinity,next);
+      if(states.length>Math.max(2,(snapshot.settings.history_limit||40)+1))states.shift();
+      step=states.length-1;update();
+    }
+    function navigate(delta){
+      if(running)return;
+      remember();
+      step=Math.max(0,Math.min(states.length-1,step+delta));
+      for(const [side,value] of Object.entries(states[step]))inputs[side].value=value;
+      update();
+    }
+    undo.onclick=()=>navigate(-1);redo.onclick=()=>navigate(1);
+    if(snapshot.settings.mouse_undo!==false){
+      box.addEventListener('pointerdown',event=>{
+        if(event.button!==3&&event.button!==4)return;
+        event.preventDefault();event.stopPropagation();navigate(event.button===3?-1:1);
+      },true);
+      for(const type of ['mousedown','mouseup','auxclick'])box.addEventListener(type,event=>{
+        if(event.button===3||event.button===4)event.preventDefault();
+      });
+    }
+    box.addEventListener('keydown',event=>{
+      if(event.target===description||event.isComposing||event.altKey||!(event.ctrlKey||event.metaKey))return;
+      const key=event.key.toLowerCase();
+      if(key!=='z'&&key!=='y')return;
+      event.preventDefault();event.stopPropagation();
+      navigate(key==='y'||event.shiftKey?1:-1);
+    });
+    const draftKey=()=>JSON.stringify([padding(),description.value,lora.value,lora.value?strength.valueAsNumber:null]);
+    const message=(text,error=false)=>{notice.textContent=text;notice.classList.toggle('error',error);};
+    const run=button('outpaintRun',async()=>{
+      if(run.disabled||running)return;
+      running=true;update();message(tr('preparingGeneration'));
+      try{
+        const job=await generate('outpaint',{preview_only:true,padding:padding(),outpaint_prompt:description.value,outpaint_lora:lora.value,outpaint_lora_strength:strength.valueAsNumber},null,{inline:true});
+        if(!box.isConnected)return;
+        waitingId=job.id;message(tr('waiting'));checkJob();
+      }catch(error){running=false;message(error.message,true);update();}
+    });
+    run.dataset.tone='blue';
+    const confirm=button('outpaintConfirm',async()=>{
+      if(confirm.disabled||!review)return;
+      running=true;update();
+      try{
+        if(!candidateMatches(doc,review.job,record.id))throw Error(tr('processingConflict'));
+        if(await adopt(review.job,0)){
+          finish();
+          const job=review.job;
+          if(job.request.preview_only){
+            const accepted=await client.post('/jobs/'+job.id+'/state',{accept_outpaint_preview:true});
+            jobs=jobs.map(j=>j.id===job.id?accepted:j);renderJobs();
+            const warning=outputSaveWarning(accepted);if(warning)generationMessage(warning,true);
+          }
+        }
+      }catch(error){if(box.isConnected)message(error.message,true);else generationFailure(error);}
+      finally{running=false;if(box.isConnected)update();}
+    },'primary');
+    confirm.dataset.tone='green';
+    function update(){
+      const p=padding(),values=Object.values(p),w=snapshot.width+p.left+p.right,h=snapshot.height+p.top+p.bottom;
+      const matches=review&&review.key===draftKey();
+      if(review)review.image.hidden=!matches;
+      if(artwork)artwork.hidden=!!matches;
+      confirm.disabled=running||!matches;
+      const edited=Object.keys(p).some(side=>p[side]!==states[step][side]);
+      undo.disabled=running||(!step&&!edited);redo.disabled=running||edited||step===states.length-1;
+      stage.inert=running;
+      for(const input of [...Object.values(inputs),description,lora])input.disabled=running;
+      strength.disabled=running||!lora.value;
+      try{
+        if(values.some(v=>!Number.isInteger(v)||v<0))throw Error(tr('outpaintBounds'));
+        checkSize(w,h);
+        showFrame?.(p);
+        size.textContent=snapshot.width+' × '+snapshot.height+' → '+w+' × '+h+' px';
+        run.disabled=running||!showFrame||!values.some(v=>v>0)||!!(lora.value&&(!Number.isFinite(strength.valueAsNumber)||!strength.validity.valid));
+      }catch(error){size.textContent=error.message;run.disabled=true;confirm.disabled=true;}
+    }
+    async function checkJob(){
+      if(!waitingId)return;
+      const job=jobs.find(j=>j.id===waitingId);
+      if(!job||!['succeeded','failed'].includes(job.status))return;
+      waitingId=null;
+      try{
+        if(job.status==='failed'||job.cancel_requested||job.suppress_auto){
+          message(job.error==='Cancelled'||job.cancel_requested||job.suppress_auto?tr('stopped'):job.error,true);
+          return;
+        }
+        const extension=await cache.get(job.results[0].asset);
+        if(!box.isConnected)return;
+        // Composite before scaling: separate CSS-scaled rasters can leave a subpixel seam.
+        const image=canvas(extension.naturalWidth,extension.naturalHeight),ctx=image.getContext('2d');
+        image.className='ph3-outpaint-result';image.setAttribute('aria-label',tr('generatedResult'));
+        ctx.drawImage(artwork,job.request.padding.left,job.request.padding.top);
+        ctx.drawImage(extension,0,0);
+        review?.image.remove();
+        stage.querySelector('.ph3-outpaint-frame').prepend(image);
+        review={job,image,key:draftKey()};
+        message(outputSaveWarning(job),!!outputSaveWarning(job));
+      }catch(error){message(error.message,true);}
+      finally{running=false;if(box.isConnected)update();}
+    }
+    onOutpaintJob=checkJob;
+    box.addEventListener('ph3-close',()=>{if(onOutpaintJob===checkJob)onOutpaintJob=null;},{once:true});
+    for(const input of [...Object.values(inputs),description,lora,strength])input.oninput=update;
+    for(const input of Object.values(inputs))input.onchange=remember;
+    actions.append(undo,redo,run,confirm);update();
+    try{
+      artwork=await exportCanvas(snapshot,cache);
+      if(!box.isConnected)return;
+      showFrame=outpaintFrame(stage,artwork,p=>{
+        for(const [side,value] of Object.entries(p))inputs[side].value=value;
+        update();
+      },box,remember);
+      update();
+    }catch(error){if(box.isConnected){finish();throw error;}}
+  }
+
   async function comparisonPlates(source){
     const split=imageInsertionIndex(doc),upper=doc.layers.slice(split);
     if(!upper.some(layer=>layer.visible&&layer.opacity>0))return null;
@@ -1264,7 +1475,9 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
         generationMessage(message,true);status(tr('ready'));
         return;
       }
-      let queued;try{queued=await client.queue(prepared.prompt);}catch(e){await client.post('/jobs/'+prepared.job.id+'/state',{error:String(e.message),status:'failed'}).catch(()=>{});throw e;}
+      let queued;try{
+        if(extra.outpaint_lora&&extra.outpaint_lora_strength!==0&&(prepared.job.request.config.outpaint_lora?.name!==extra.outpaint_lora||(doc.settings.model_engine===NATIVE_IMAGE&&prepared.job.request.use_outpaint_conditioning_latent===true)))throw Error(tr('outpaintLoraRestart'));
+        queued=await client.queue(prepared.prompt);}catch(e){await client.post('/jobs/'+prepared.job.id+'/state',{error:String(e.message),status:'failed'}).catch(()=>{});throw e;}
       if(!queued.prompt_id){const message='ComfyUI did not return a prompt_id';await client.post('/jobs/'+prepared.job.id+'/state',{error:message,status:'failed'});throw Error(message);}
       const job={...prepared.job,prompt_id:queued.prompt_id,status:'queued'};currentJobs.set(job.id,job);if(typeof onGenerationJob==='function')onGenerationJob(job,prepared.prompt);
       await client.post('/jobs/'+job.id+'/state',{prompt_id:queued.prompt_id,status:'queued'}).catch(()=>{});
@@ -1280,13 +1493,13 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       if(job.cancel_requested){const stopped=await confirmStopped(client,job);if(stopped){job=stopped;currentJobs.delete(id);}}
       jobs=jobs.map(x=>x.id===id?job:x);
       if(job.status==='succeeded'){
-        if(busy||gesture||root.querySelector('.ph3-overlay:not([hidden])'))continue;
+        if(job.request.mode!=='outpaint'&&(busy||gesture||root.querySelector('.ph3-overlay:not([hidden])')))continue;
         currentJobs.delete(id);
         if(panelPromptId===job.prompt_id){panelPromptId=null;const warning=outputSaveWarning(job);generationMessage(warning,!!warning);}
         if(!job.suppress_auto&&!stoppingJobs.has(id)){
           if(job.request.mode==='enhance'){
             if(candidateMatches(doc,job,record.id)&&doc.prompt.original===job.request.original_prompt){commit(d=>{d.prompt.ai=job.text;d.prompt.source='ai';},{refresh:false});syncPrompt();status(tr('ready'));}
-          }else if(!['manga','lettering'].includes(job.request.mode)&&doc.settings.auto_apply&&candidateMatches(doc,job,record.id)&&!doc.layers.some(l=>l.generation?.job_id===job.id)){try{await adopt(job,0,false);}catch(error){status(error.message,true);}}
+          }else if(!['manga','lettering','outpaint'].includes(job.request.mode)&&doc.settings.auto_apply&&candidateMatches(doc,job,record.id)&&!doc.layers.some(l=>l.generation?.job_id===job.id)){try{await adopt(job,0,false);}catch(error){status(error.message,true);}}
           else if(!candidateMatches(doc,job,record.id))status(tr('stale'));
           else if(job.request.mode==='manga')status(tr('mangaCandidateReady'));
         }
@@ -1295,7 +1508,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
         const run=(await client.history(job.prompt_id))[job.prompt_id];
         if(run?.status?.status_str==='error'){
           const details=(run.status.messages||[]).find(x=>x[0]==='execution_error');const msg=details?.[1]?.exception_message||'ComfyUI execution failed';
-          await client.post('/jobs/'+id+'/state',{status:'failed',error:msg});currentJobs.delete(id);if(panelPromptId===job.prompt_id){panelPromptId=null;generationMessage(msg,true);}status(msg,true);
+          const failed=await client.post('/jobs/'+id+'/state',{status:'failed',error:msg});jobs=jobs.map(j=>j.id===id?failed:j);currentJobs.delete(id);if(panelPromptId===job.prompt_id){panelPromptId=null;generationMessage(msg,true);}status(msg,true);
         }
       }
     }renderJobs();}catch(e){status(e.message+' · retrying',true);}finally{if(currentJobs.size&&!closed)pollTimer=setTimeout(poll,1800);}
@@ -1343,11 +1556,40 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
       }
     }});
   }
+  function expansionFits(job){
+    return job.request.mode!=='outpaint'||(doc.width===job.request.canvas[0]&&doc.height===job.request.canvas[1]);
+  }
+  async function adoptExpansion(job,index){
+    return withBusy(async()=>{
+      if(!expansionFits(job))throw Error(tr('outpaintCanvasChanged'));
+      const revision=doc.canvas_revision,{left,top}=job.request.padding;
+      const layer=layerFromCandidate(doc,job,index),{w,h}=layer;
+      const nextMask=new Uint8ClampedArray(w*h);
+      let maskAsset=null;
+      if(doc.selection_asset){
+        for(let y=0;y<doc.height;y++)nextMask.set(selection.subarray(y*doc.width,(y+1)*doc.width),(y+top)*w+left);
+        maskAsset=(await client.upload(await toBlob(maskCanvas(nextMask,w,h)))).asset;
+      }
+      if(closed||record.id!==job.project_id||doc.canvas_revision!==revision)return false;
+      if(doc.layers.some(l=>l.x+left>32768||l.y+top>32768))throw Error(tr('outpaintBounds'));
+      commit(d=>{
+        if(d.background_pattern){
+          const [x,y,pw,ph]=d.background_pattern.anchor||[0,0,d.width,d.height];
+          d.background_pattern.anchor=[x+left,y+top,pw,ph];
+        }
+        for(const l of d.layers){l.x+=left;l.y+=top;}
+        d.width=w;d.height=h;d.selection_asset=maskAsset;selection=nextMask;++selectionEpoch;invalidate();
+        layer.name=tr('outpaintLayer');d.layers.push(layer);selected=layer.id;
+      },{refresh:false});
+      currentJobs.delete(job.id);await renderAll();fit();renderJobs();return true;
+    });
+  }
   async function adopt(job,index=0,manual=true,adjustedLayer=null){
     if(job.project_id!==record.id)throw Error('Generation belongs to another project');
     if(doc.layers.some(l=>l.generation?.job_id===job.id&&(l.generation.result_index??0)===index))return false;
     if(!manual&&!candidateMatches(doc,job,record.id))return false;
     ensureLayerCapacity(doc,job.request.mode==='manga'?4:1);
+    if(job.request.mode==='outpaint')return adoptExpansion(job,index);
     commit(d=>{const layer=adjustedLayer||layerFromCandidate(d,job,index);
       if(job.request.mode==='manga'){
         const layers=addMangaLayers(d,job.results[index],{sourceId:job.request.source_layer?.id,sourceSignature:JSON.stringify(job.request.source_layer),names:mangaNames(),generation:layer.generation,preserveExisting:true});selected=layers[2].id;
@@ -1374,7 +1616,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   function resultActions(job,index){
     const used=doc.layers.find(layer=>matchesResult(layer,job,index));
     const atCapacity=doc.layers.length+(job.request.mode==='manga'?4:1)>256;
-    const label=used?'applied':candidateMatches(doc,job,record.id)?'apply':'importStale';
+    const label=used?'applied':!expansionFits(job)?'outpaintCanvasChanged':candidateMatches(doc,job,record.id)?'apply':'importStale';
     const blend=job.request.mode==='selection'&&catalog?.selection_reblend&&
       selectionBlendRecipe(used||layerFromCandidate(doc,job,index));
     return {used,atCapacity,label,blend};
@@ -1396,7 +1638,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     resultNext.disabled=!!busy||position===results.length-1;
     buttonLabel(resultAdopt,label);
     resultAdopt.title=tr(!used&&atCapacity?'layerCapacity':label);
-    resultAdopt.disabled=!!busy||!!used||atCapacity;
+    resultAdopt.disabled=!!busy||!!used||atCapacity||!expansionFits(job);
     resultBlend.hidden=!blend;resultBlend.disabled=!!busy||(!used&&atCapacity);
     resultVariant.hidden=!catalog?.image_variants;
     resultVariant.disabled=!!busy;
@@ -1407,14 +1649,16 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     const signature=JSON.stringify([key,adjusted?.asset,adjusted?.mask_asset,adjusted?.opacity]);
     updatePreview(signature,request,()=>adjusted||layerFromCandidate(doc,job,index),busy);
   }
-  function renderJobs(){if(!jobsBox)return;updateSharedProgress();jobsBox.replaceChildren();
-    const visible=visibleJobs(jobs,hiddenJobs());
-    results=visible.filter(job=>job.status==='succeeded'&&['new','full','selection'].includes(job.request.mode))
+  function renderJobs(){if(!jobsBox)return;onOutpaintJob?.();updateSharedProgress();jobsBox.replaceChildren();
+    const applied=new Set(doc.layers.map(l=>l.generation?.job_id).filter(Boolean));
+    const unconfirmed=job=>job.request.mode==='outpaint'&&!job.request.variant_of&&!job.outpaint_accepted&&!applied.has(job.id);
+    const visible=visibleJobs(jobs,hiddenJobs()).filter(job=>!job.request.preview_only||!unconfirmed(job));
+    results=visible.filter(job=>!unconfirmed(job)&&job.status==='succeeded'&&['new','full','selection','outpaint'].includes(job.request.mode))
       .flatMap(job=>job.results.map((_,index)=>({job,index,key:job.id+'/'+index})));
     if(selectedResult&&!results.some(item=>item.key===selectedResult))selectedResult=null;
     syncResultPanel();
     for(const job of visible.slice(0,20)){
-    const card=el('div','ph3-card'),label=el('div','ph3-small',`${job.request.mode==='lettering'?tr('aiLettering')+' · '+job.request.lettering.text:job.request.mode} · ${new Date(job.created_at*1000).toLocaleTimeString()} · ${job.request.config.seed??'AI'}`);const header=el('div','ph3-job-header');header.append(label);card.append(header);
+    const card=el('div','ph3-card'),label=el('div','ph3-small',`${job.request.mode==='lettering'?tr('aiLettering')+' · '+job.request.lettering.text:job.request.mode==='outpaint'?tr('outpaintLayer'):job.request.mode} · ${new Date(job.created_at*1000).toLocaleTimeString()} · ${job.request.config.seed??'AI'}`);const header=el('div','ph3-job-header');header.append(label);card.append(header);
     if(['prepared','queued'].includes(job.status))card.append(el('div','ph3-small',tr(stoppingJobs.has(job.id)||job.cancel_requested?'stopping':'waiting')));
     else{const close=el('button','ph3-job-stop','×');close.type='button';close.title=close.ariaLabel=tr('dismissCandidate');close.onclick=()=>dismissJob(job);header.append(close);}
     if(job.status==='succeeded'&&job.error)card.append(el('p','ph3-small error',job.error));
@@ -1424,7 +1668,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
     if(job.text){card.append(el('pre','',job.text),button('useText',()=>{commit(d=>{d.prompt.ai=job.text;d.prompt.source='ai';},{refresh:false});syncPrompt();}));}
     for(let i=0;i<(job.results||[]).length;i++){const result=job.results[i],img=el('img');img.src=client.assetURL(result.asset);img.alt=job.request.prompt;card.append(img);if(job.request.mode==='lettering'&&result.edge_clipped)card.append(el('p','ph3-small',tr('letteringClipped')));
       const {used,atCapacity,label,blend}=resultActions(job,i);
-      const adoptButton=button(label,()=>adopt(job,i,true));adoptButton.disabled=!!used||atCapacity;if(!used&&atCapacity)adoptButton.title=tr('layerCapacity');card.append(adoptButton);
+      const adoptButton=button(label,()=>adopt(job,i,true));adoptButton.disabled=!!used||atCapacity||!expansionFits(job);if(!used&&atCapacity)adoptButton.title=tr('layerCapacity');card.append(adoptButton);
       if(blend){
         const action=button('selectionBlend',()=>adjustSelectionBlend(used?.id,job,i));
         if(!used&&atCapacity){action.disabled=true;action.title=tr('layerCapacity');}
@@ -1624,7 +1868,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   top.append(el('span','ph3-brand','PH3 Image Tool'),button('newProject',newProject),button('openProject',openProject),button('editMenu',editMenu));
   const saveButton=button('save',save,'primary');top.append(saveButton,button('portable',exportProject,'ph3-optional'),button('export',exportImage));
   const autoSaveLabel=el('label','ph3-auto-save'),autoSave=inputControl(doc.settings.save_generated_images!==false,'checkbox');autoSave.setAttribute('aria-label',tr('autoSaveImages'));autoSave.title=tr('autoSaveImagesHelp');autoSave.onchange=()=>commit(d=>{d.settings.save_generated_images=autoSave.checked;},{canvasChange:false,refresh:false});autoSaveLabel.append(autoSave,labelElement('span','','autoSaveImages'));top.append(autoSaveLabel,progressHome,shared.element);const undoButton=button('undo',undo),redoButton=button('redo',redo);top.append(undoButton,redoButton,button('settings',settings),button('help',help),button('close',()=>requestClose()));
-  left.append(button('image',()=>importImages(),'ph3-import-button'),button('input',importInput),labelElement('div','ph3-section-title','selection'));
+  left.append(button('image',()=>importImages(),'ph3-import-button'),labelElement('div','ph3-section-title','selection'));
   const tools=el('div','ph3-tool-grid');left.append(tools);
   for(const key of ['lasso','aiBrush','rect','ellipse','wand','colorRange','brush','erase','paint','pixelEraser']){const b=button(key,()=>setTool(key));b.dataset.tool=key;tools.append(b);}
   const pixelControls=el('div','ph3-pixel-options');pixelControls.hidden=true;left.append(pixelControls);
@@ -1678,7 +1922,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   originalText.oninput=()=>promptEdit('original',originalText.value);aiText.oninput=()=>promptEdit('ai',aiText.value);gen.append(originalText,aiText);
   const removeFill=button('removeFill',fillRemovalPrompt,'ph3-remove-fill');gen.insertBefore(removeFill,originalText);
   const generateButton=button('generate',()=>submitFromPanel(),'primary');
-  const genRow=el('div','ph3-row');genRow.append(button('enhance',()=>submitFromPanel('enhance')),generateButton);gen.append(genRow);genRow.dataset.help='inputHint';genRow.title=tr('inputHint');
+  const genRow=el('div','ph3-row');genRow.append(button('enhance',()=>submitFromPanel('enhance')),generateButton);gen.append(genRow,button('outpaint',outpaintDialog));genRow.dataset.help='inputHint';genRow.title=tr('inputHint');
   const genModelStatus=el('p','ph3-model-status warn');genModelStatus.setAttribute('role','status');genModelStatus.hidden=true;gen.append(genModelStatus);
   const genError=el('p','ph3-model-status warn');genError.setAttribute('role','alert');genError.hidden=true;gen.append(genError);
 
@@ -1761,7 +2005,7 @@ export async function openStudio({client,projectId='',inputAsset=null,onApply=nu
   suggestModels(projectId ? null : initialModelFiles);
   await loadJobs().catch(fail);
   if(!closed)offerDraftRecovery();
-  return {focus:()=>root.focus(),close:requestClose,updateInput:value=>inputAsset=value,detach:()=>{detached=true;status(tr('detached'));},
+  return {focus:()=>root.focus(),close:requestClose,detach:()=>{detached=true;status(tr('detached'));},
     // Read-only testing/diagnostic surface; no programmatic hidden execution.
     snapshot:()=>clone(doc),viewSnapshot:()=>({...view}),element:root};
 }

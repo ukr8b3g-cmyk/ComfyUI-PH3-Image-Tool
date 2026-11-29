@@ -1,5 +1,5 @@
-import {canvas,drawLayer} from './render.mjs?v=01bc95baa1764cb1';
-import {makeLayer} from './core.mjs?v=01bc95baa1764cb1';
+import {canvas,drawLayer} from './render.mjs?v=30111fb71c864e82';
+import {makeLayer} from './core.mjs?v=3599d571002020b5';
 const paths={
  editMenu:'M4 5h16 M4 12h16 M4 19h16',copyPixels:'M8 3h13v15H8z M3 7v14h13',copyMerged:'M8 3h13v15H8z M3 7v14h13 M11 7h7 M11 11h7',cutPixels:'M4 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M4 14a3 3 0 1 0 0 6 3 3 0 0 0 0-6 M7 8l14 12 M7 16 21 4',pastePixels:'M8 4H4v18h16V4h-4 M8 2h8v5H8z',duplicatePixels:'M8 3h13v15H8z M3 7v14h13 M11 10h7 M14.5 6.5v7',
  aiLettering:'M3 4h12 M9 4v17 M5 21h8 M19 3v6 M16 6h6 M19 14v6 M16 17h6',
@@ -11,7 +11,7 @@ const paths={
 
  candidates:'M4 4h16v16H4z M7 8h10 M7 12h10 M7 16h6',newProject:'M4 3h10l6 6v12H4z M14 3v6h6 M8 14h8 M12 10v8',openProject:'M2 6h8l2 3h10l-3 12H2z M2 9V4h8l2 2h8v3',portable:'M4 3h16v18H4z M10 3v9l2 2 2-2V3 M10 18h4',close:'M5 5l14 14 M19 5 5 19',actual:'M5 6h2v12 M12 6h2v12 M18 6h2v12',resetView:'M5 8a8 8 0 1 1-1 7 M5 2v6h6',generate:'M12 3v4 M12 17v4 M3 12h4 M17 12h4 M5 5l3 3 M16 16l3 3 M5 19l3-3 M16 8l3-3 M12 8l4 4-4 4-4-4z',enhance:'m4 20 12-12 4 4L8 24z M17 2v4 M22 6h-4 M6 5v5 M3 8h6',engine:'M7 7h10v10H7z M9 2v5 M15 2v5 M9 17v5 M15 17v5 M2 9h5 M2 15h5 M17 9h5 M17 15h5',addReference:'M3 5h14v14H3z M17 3h5 M19.5 .5v5 M3 15l5-5 4 4 3-2 2 2',saveCopy:'M8 3h13v15H8z M3 7v14h13',properties:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',layers:'m12 2 10 6-10 6L2 8z M2 12l10 6 10-6 M2 16l10 6 10-6',
 
- image:'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M15 8h.01',input:'M12 2v12 m-5-5 5 5 5-5 M4 15v6h16v-6',
+ image:'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M15 8h.01',
  move:'M12 2v20 M2 12h20 M8 6l4-4 4 4 M8 18l4 4 4-4 M6 8l-4 4 4 4 M18 8l4 4-4 4',rect:'M3 4h18v16H3z',ellipse:'M21 12a9 7 0 1 1-18 0 9 7 0 1 1 18 0',lasso:'M5 17C-2 11 4 3 13 4c11 1 11 11 3 13-5 2-10 1-9-3 2-4 7 2 3 7',
  paint:'M3 21l5-1L21 7l-4-4L4 16z M14 6l4 4',brush:'m13 4 5-2 4 4-9 9-4-4z M9 12C2 11 6 18 2 21c8 1 11-3 10-7',erase:'m9 19-6-6L14 2l8 8-9 9H9z M7 9l8 8 M12 21h10',
  text:'M3 4h18 M12 4v17 M8 21h8',bubble:'M4 4h16v12H10l-6 5v-5z',sfx:'m13 1-9 13h7l-1 9 10-14h-7z',symbol:'m12 2 3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z',stamp:'M8 3h8v7l4 4v4H4v-4l4-4z M3 21h18',speed:'M2 3l6 5 M22 3l-6 5 M2 21l6-6 M22 21l-6-6 M12 1v6 M12 23v-6 M1 12h5 M23 12h-5',frame:'M2 3h20v18H2z M6 7h12v10H6z',

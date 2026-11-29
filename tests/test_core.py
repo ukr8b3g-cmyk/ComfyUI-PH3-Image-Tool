@@ -122,6 +122,153 @@ class GenerationTests(unittest.TestCase):
     def tearDown(self):self.tmp.cleanup()
     def prepare(self,mode='selection',models=None,nodes=None):
         return g.prepare_job(self.store,self.record['id'],{'revision':self.record['revision'],'mode':mode,'source_asset':self.info['asset']},models or MODELS,nodes or NODE_NAMES)
+    def test_outpaint_each_edge_and_candidate_variant(self):
+        for edge in ('left', 'top', 'right', 'bottom'):
+            padding = dict.fromkeys(('left', 'top', 'right', 'bottom'), 0)
+            padding[edge] = 32
+            payload = dict(mode='outpaint', source_asset=self.info['asset'], revision=self.record['revision'],
+                           padding=padding, outpaint_prompt='Continue the branches.')
+            job, graph = g.prepare_job(self.store, self.record['id'], payload, MODELS, NODE_NAMES)
+            req = job['request']
+            self.assertEqual(req['original_prompt'], payload['outpaint_prompt'])
+            self.assertEqual(graph['20']['inputs']['asset_id'], req['crop_asset'])
+            guide = self.store.image(req['crop_asset'])
+            box = (padding['left'], padding['top'], padding['left']+128, padding['top']+96)
+            self.assertEqual(guide.crop(box).tobytes(), self.source.tobytes())
+            finished = g.capture_images(self.store, job['id'], [Image.new('RGB', guide.size, 'red')])
+            layer = np.array(self.store.image(finished['results'][0]['asset']))
+            outside = np.array(self.store.image(req['mask_asset']))[:,:,0] > 0
+            self.assertFalse(layer[~outside].any())
+            self.assertTrue(np.all(layer[outside, 3] == 255))
+            far = {'left': (0, 0), 'right': (-1, 0), 'top': (0, 0), 'bottom': (0, -1)}[edge]
+            np.testing.assert_array_equal(layer[far[1], far[0]], [255, 0, 0, 255])
+            self.assertEqual(np.count_nonzero(~outside), 128*96)
+            variant, _ = g.prepare_job(self.store,self.record['id'],
+                dict(mode='variant', variant_of=job['id'], revision=self.record['revision']),MODELS,NODE_NAMES)
+            self.assertEqual(variant['request']['padding'], padding)
+            self.assertEqual(variant['request']['mask_asset'], req['mask_asset'])
+
+    def test_native_outpaint_optional_lora_and_variant(self):
+        doc = self.record["document"]
+        doc["settings"].update(model_engine=g.NATIVE_IMAGE,
+                               h3_image_unet_name="unet", h3_image_clip_name="clip", h3_image_vae_name="vae")
+        rec = self.store.save(self.record["id"], doc, self.record["revision"])
+        catalog = dict(diffusion_models=["unet"], text_encoders=["clip"], vae=["vae"], loras=["folder/custom"])
+        nodes = set(g.NATIVE_NODES) | set(g.OUTPAINT_MASK_NODES) | {"PH3ImageToolAsset", "PH3ImageToolResult"}
+        data = dict(mode="outpaint", revision=rec["revision"], source_asset=self.info["asset"],
+                    padding=dict(left=0, top=32, right=0, bottom=0), outpaint_prompt="Stairs")
+        def prepare(payload, available=catalog):
+            return g.prepare_job(self.store, rec["id"], payload, available, nodes)
+        _, bare = prepare(data)
+        self.assertEqual(bare["11"]["inputs"]["model"], ["1", 0])
+        selected = dict(data, outpaint_lora="folder/custom", outpaint_lora_strength=.75)
+        with self.assertRaisesRegex(s.ToolError, "LoraLoaderModelOnly"):
+            prepare(selected)
+        nodes.add("LoraLoaderModelOnly")
+        with self.assertRaisesRegex(s.ToolError, "installed.*LoRA"):
+            prepare(selected, {**catalog, "loras": []})
+        job, graph = prepare(selected)
+        self.assertEqual(graph["11"]["inputs"]["model"], ["2", 0])
+        self.assertEqual(graph["2"]["inputs"], dict(model=["1", 0], lora_name="folder/custom", strength_model=.75))
+        self.assertEqual(graph["11"]["inputs"]["latent_image"], ["45", 0])
+        request = job["request"]
+        self.assertEqual(graph["40"]["inputs"]["image"], ["46", 0])
+        self.assertEqual(graph["46"]["inputs"]["asset_id"], request["latent_source_asset"])
+        init = np.asarray(self.store.image(request["latent_source_asset"]))
+        ref = np.asarray(self.store.image(request["crop_asset"]))
+        np.testing.assert_array_equal(init[0], ref[32])
+        np.testing.assert_array_equal(init[32:], ref[32:])
+        self.assertTrue((ref[:32, :, :3] == 128).all())
+        self.assertEqual(bare["40"]["inputs"]["image"], ["20", 0])
+        legacy = {**job, "request": {**job["request"], "use_outpaint_conditioning_latent": True}}
+        self.assertEqual(g.build_graph(legacy)["11"]["inputs"]["latent_image"], ["6", 1])
+        self.assertEqual(bare["11"]["inputs"]["latent_image"], ["45", 0])
+        self.assertTrue(bare["6"]["inputs"]["prompt"].startswith("Edit <Picture 1>. Fill the gray padding on the top"))
+        _, off = prepare(dict(selected, outpaint_lora_strength=0))
+        self.assertEqual(off["6"], bare["6"])
+        self.assertEqual(off["11"], bare["11"])
+        self.assertTrue(graph["6"]["inputs"]["prompt"].startswith("Outpaint <Picture 1>"))
+        self.store.finish_job(job["id"], results=[self.info])
+        variant = dict(mode="variant", revision=rec["revision"], variant_of=job["id"])
+        _, other = prepare(variant)
+        self.assertEqual(other["2"], graph["2"])
+        with self.assertRaisesRegex(s.ToolError, "LoRA"):
+            prepare(variant, {**catalog, "loras": []})
+
+    def test_ph3_outpaint_uses_its_saved_choice_only_in_outpaint(self):
+        doc = self.record["document"]
+        doc["settings"].update(outpaint_lora="folder/outpaint", outpaint_lora_strength=.6,
+                               h3_image_outpaint_lora="different")
+        rec = self.store.save(self.record["id"], doc, self.record["revision"])
+        catalog = {**MODELS, "loras": [*MODELS["loras"], "folder/outpaint"]}
+        payload = dict(mode="outpaint", source_asset=self.info["asset"], revision=rec["revision"],
+                       padding=dict(left=0, top=32, right=0, bottom=0))
+        def graph(data):
+            return g.prepare_job(self.store, rec["id"], data, catalog, NODE_NAMES)[1]
+        self.assertEqual(graph(payload)["32"]["inputs"], dict(model=["2", 0], lora_name="folder/outpaint", strength_model=.6))
+        self.assertNotIn("32", graph({**payload, "outpaint_lora": ""}))
+        self.assertNotIn("32", graph({**payload, "mode": "full"}))
+
+    def test_outpaint_softens_only_generated_side_and_respects_transparency(self):
+        source = Image.new("RGBA", (80, 64), (100, 110, 120, 255))
+        ImageDraw.Draw(source).rectangle((0, 20, 12, 39), fill=(255, 0, 0, 0))
+        padding = dict.fromkeys(("left", "top", "right", "bottom"), 20)
+        raw = Image.new("RGBA", (120, 104), (126, 136, 146, 255))
+        layer = np.asarray(g.outpaint_layer(source, raw, padding))
+        for y, x in [(19, 60), (84, 60), (30, 19), (50, 100)]:
+            np.testing.assert_array_equal(layer[y, x], [100, 110, 120, 255])
+        for y, x in [(0, 60), (103, 60), (30, 0), (50, 119), (50, 19)]:
+            np.testing.assert_array_equal(layer[y, x], [126, 136, 146, 255])
+        self.assertFalse(layer[20:84, 20:100].any())
+        self.assertTrue(np.all(layer[19, 19, :3] < [126, 136, 146]))
+
+    def test_outpaint_guides_follow_repeating_structure_in_each_direction(self):
+        y, x = np.indices((320, 320))
+        stripes = np.where((x + y // 4) % 48 < 20, 224, 32).astype('uint8')
+        src = Image.fromarray(stripes).convert('RGBA')
+        for k in range(4):
+            with self.subTest(rotation=k):
+                original = src.rotate(90*k)
+                reference = Image.new('RGBA', (320, 368), (128, 128, 128, 255))
+                reference.paste(src, (0, 48))
+                reference = reference.rotate(90*k, expand=True)
+                left, top = [(0, 48), (48, 0), (0, 0), (0, 0)][k]
+                guided = g.outpaint_guide(original, reference, left, top)
+                self.assertIsNotNone(guided)
+                unrotated = np.asarray(guided.rotate(-90*k, expand=True))
+                np.testing.assert_array_equal(unrotated[48:], np.asarray(src))
+                expected = np.where((np.arange(320) - 4) % 48 < 20, 224, 32)
+                self.assertGreater(np.corrcoef(unrotated[32, 48:-48, 0], expected[48:-48])[0, 1], .95)
+        flat = Image.new('RGBA', (320, 320), (100, 100, 100, 255))
+        self.assertIsNone(g.outpaint_guide(flat, Image.new('RGBA', (320, 368)), 0, 48))
+
+    def test_outpaint_keeps_user_references_in_order_and_obeys_slot_limit(self):
+        y, x = np.indices((320, 320))
+        src = self.store.put_image(Image.fromarray(np.uint8(((x + y // 4) % 48 < 20) * 255)))['asset']
+        for count in (1, 7):
+            doc = document(320, 320)
+            refs = [{'asset': self.info['asset'], 'role': 'color'} for _ in range(count)]
+            doc['references'] = refs
+            rec = self.store.create(doc)
+            req = dict(mode='outpaint', source_asset=src, revision=rec['revision'],
+                       padding=dict(left=0, top=48, right=0, bottom=0))
+            job, graph = g.prepare_job(self.store, rec['id'], req, MODELS, NODE_NAMES)
+            inputs = job['request']['references']
+            self.assertEqual(inputs[:count], refs)
+            self.assertEqual(len(inputs), min(7, count + 1))
+            for i, ref in enumerate(inputs):
+                node = graph['6']['inputs'][f'images.image_{i+2}'][0]
+                self.assertEqual(graph[node]['inputs']['asset_id'], ref['asset'])
+
+    def test_invalid_outpaint_stops_before_job_creation(self):
+        zero = dict.fromkeys(('left','right','top','bottom'), 0)
+        for pad in (None, {}, zero, {**zero,'top':-1}, {**zero,'right':.5}, {**zero,'top':True},
+                    {**zero,'right':8192}, {**zero,'right':6000,'top':6000}):
+            with self.subTest(pad=pad), self.assertRaises(s.ToolError):
+                g.prepare_job(self.store,self.record['id'],dict(mode='outpaint',revision=self.record['revision'],
+                              source_asset=self.info['asset'],padding=pad), MODELS,NODE_NAMES)
+        self.assertFalse(self.store.jobs(self.record['id']))
+
     def test_graph_is_standard_sampler_no_nested_engine(self):
         job,graph=self.prepare();names={node['class_type'] for node in graph.values()}
         self.assertIn('SamplerCustomAdvanced',names);self.assertIn('PH3ImageConditioning',names)

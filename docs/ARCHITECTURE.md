@@ -25,7 +25,7 @@ Internal assets are normalized RGBA PNG. Generation input white-mattes transpare
 
 Image layers have placement/rotation/opacity and a separate local mask. Canvas selection can be mapped to image-local coordinates. Native output is rendered using the same browser canvas routines as the display, then read by the node; editable text is not separately re-rendered in Pillow, avoiding a second text engine with different metrics. Preview uses bounded resolution; native export uses full resolution.
 
-The node exports RGB, opacity mask and selection. Opacity mask is not Comfy LoadImage's inverted transparency mask. Fonts remain installed client resources and are not embedded into project archives.
+The node exports RGB and an opacity mask. Opacity mask is not Comfy LoadImage's inverted transparency mask. Fonts remain installed client resources and are not embedded into project archives.
 
 ## Module map
 

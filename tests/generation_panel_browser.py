@@ -174,6 +174,174 @@ async def selection_flow(browser, url, store, queues, errors, output):
             'variants_queued': 1, 'saved_inputs_identical': True, 'foreground_and_preview_match': True}
 
 
+async def outpaint_flow(browser, url, store, queues, errors, native):
+    record = fixture(store)
+    project, doc = record['id'], record['document']
+    doc['settings']['model_engine'] = 'minimax_h3_image' if native else 'ph3'
+    if not native:
+        catalog = dev_server.MODELS
+        for field, category in [('unet_name','diffusion_models'), ('clip_name','text_encoders'),
+                                ('vae_name','vae'), ('lora_name','loras')]:
+            doc['settings'][field] = catalog[category][0]
+    doc['layers'][0]['x'] = 13
+    doc['layers'][0]['opacity'] = .72
+    doc['layers'][0]['locked'] = True
+    doc['transparent'] = native
+    doc['settings']['auto_apply'] = True  # outpainting always requires explicit confirmation
+    doc['background_pattern'] = dict(type='linear-gradient', color='#602070', angle=17)
+    store.save(project, doc, record['revision'])
+    page, panel = await open_editor(browser, url, project, errors)
+    before, original = await save(page, store, project)
+    queue_count = len(queues)
+    await panel.locator('[data-i18n=outpaint]').click()
+    dialog = page.get_by_role('dialog', name='キャンバスを広げて生成')
+    frame = dialog.locator('.ph3-outpaint-frame')
+    artwork = dialog.locator('.ph3-outpaint-stage canvas')
+    run = dialog.locator('[data-i18n=outpaintRun]')
+    fields = {side: dialog.locator(f'[data-i18n-label=outpaint{side}]')
+              for side in ('Left', 'Right', 'Top', 'Bottom')}
+
+    async def drag(handle, dx, dy):
+        scale = (await artwork.bounding_box())['width'] / doc['width']
+        box = await frame.locator(f'[data-handle={handle}]').bounding_box()
+        x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        await page.mouse.move(x + dx * scale, y + dy * scale, steps=5)
+        await page.mouse.up()
+
+    await expect(artwork).to_be_visible()
+    await expect(run).to_be_disabled()
+    await drag('nw', 5, 5)
+    await expect(run).to_be_disabled()
+    await drag('se', 8, 6)
+    await expect(fields['Right']).to_have_value('8')
+    await expect(fields['Bottom']).to_have_value('6')
+    await page.keyboard.press('Escape')
+    await expect(dialog).to_have_count(0)
+    assert len(queues) == queue_count and await page.evaluate('ph3Harness.editor.snapshot().width') == 160
+    await panel.locator('[data-i18n=outpaint]').click()
+    await expect(artwork).to_be_visible()
+    await expect(run).to_be_disabled()
+    await fields['Top'].fill('8')
+    await run.click()
+    await expect(dialog.locator('[data-i18n=outpaintConfirm]')).to_be_enabled(timeout=20000)
+    await dialog.locator('.ph3-modal-header [data-ph3-close]').click()
+    await expect(dialog).to_have_count(0)
+    await page.reload()
+    await page.wait_for_function('!!window.ph3Harness')
+    await expect(panel.locator('.ph3-result-panel')).to_be_hidden()
+    assert not store.jobs(project)[0].get('outpaint_accepted')
+    assert len(queues)==queue_count+1
+    await panel.locator('[data-i18n=outpaint]').click()
+    await expect(artwork).to_be_visible()
+    await drag('nw', -19, -11)
+    await page.keyboard.press('Control+z')
+    await expect(fields['Left']).to_have_value('0')
+    await expect(fields['Top']).to_have_value('0')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(fields['Left']).to_have_value('19')
+    await dialog.get_by_title('Ctrl+Z', exact=True).click()
+    await page.keyboard.press('Control+y')
+    await expect(fields['Top']).to_have_value('11')
+    initial_box = await artwork.bounding_box()
+    cx = initial_box['x'] + initial_box['width']/2
+    cy = initial_box['y'] + initial_box['height']/2
+    await page.mouse.move(cx,cy)
+    await page.mouse.down()
+    await page.mouse.move(cx+21,cy-13,steps=4)
+    await page.mouse.up()
+    moved = await artwork.bounding_box()
+    assert abs(moved['x']-initial_box['x']-21)<1 and abs(moved['y']-initial_box['y']+13)<1
+    await expect(fields['Left']).to_have_value('19')
+    await drag('s', 0, 23)
+    await fields['Right'].fill('8192')
+    await expect(run).to_be_disabled()
+    await fields['Right'].fill('5')
+    right = await frame.bounding_box()
+    src = await artwork.bounding_box()
+    scale = src['width'] / doc['width']
+    assert abs((right['x'] + right['width'] - src['x'] - src['width']) / scale - 5) < 0.1
+    await drag('e', 2, 0)
+    for side, amount in zip(fields, (19, 7, 11, 23), strict=True):
+        await expect(fields[side]).to_have_value(str(amount))
+    await expect(dialog.locator('output')).to_contain_text('186 × 154 px')
+    assert len(queues) == queue_count+1
+    confirm = dialog.locator('[data-i18n=outpaintConfirm]')
+    await expect(confirm).to_be_disabled()
+    await run.click()
+    await expect(dialog).to_be_visible()
+    await expect(confirm).to_be_enabled(timeout=20000)
+    preview = dialog.locator('canvas.ph3-outpaint-result')
+    await expect(preview).to_be_visible()
+    normal = await dialog.bounding_box()
+    pixels_before_resize = await canvas_image(preview)
+    await dialog.get_by_role('button', name='最大化', exact=True).click()
+    large = await dialog.bounding_box()
+    assert large['width'] > normal['width'] and large['height'] > normal['height']
+    await expect(fields['Top']).to_have_value('11')
+    await expect(confirm).to_be_enabled()
+    assert np.array_equal(await canvas_image(preview), pixels_before_resize)
+    await dialog.locator('.ph3-modal-header h2').dblclick()
+    await expect(dialog.get_by_role('button', name='最大化', exact=True)).to_be_visible()
+    assert await dialog.bounding_box() == normal
+    await fields['Right'].fill('9')
+    await expect(confirm).to_be_disabled()
+    await expect(preview).to_be_hidden()
+    await fields['Right'].fill('7')
+    await expect(preview).to_be_visible()
+    await expect(confirm).to_be_enabled()
+    await dialog.locator('textarea').fill('other scene')
+    await expect(confirm).to_be_disabled()
+    await dialog.locator('textarea').fill('')
+    before_button = panel.locator('[data-i18n=compareBefore]')
+    await expect(panel.locator('.ph3-result-panel')).to_be_hidden()
+    assert await page.evaluate('ph3Harness.editor.snapshot().width') == 160
+    job = store.jobs(project)[0]
+    assert job['status'] == 'succeeded' and job['request']['mode'] == 'outpaint'
+    graph = queues[-1]
+    assert sum(n['class_type']=='LoraLoaderModelOnly' for n in graph.values()) == (0 if native else 1)
+    assert graph['6']['class_type'] == ('MiniMaxH3ImageConditioning' if native else 'PH3ImageConditioning')
+    assert ('45' in graph) == native
+    adopt = panel.locator('[data-i18n=apply]')
+    inline_pixels = await canvas_image(preview)
+    assert await page.evaluate('ph3Harness.editor.snapshot().layers.length') == len(original['layers'])
+    await confirm.click()
+    await expect(dialog).to_have_count(0)
+    await expect(adopt).to_be_disabled()
+    await expect(before_button).to_be_enabled(timeout=20000)
+    thumbnail = await canvas_image(panel.locator('.ph3-result-thumbnail canvas'))
+    after, expanded = await save(page, store, project)
+    assert (expanded['width'], expanded['height']) == (186,154)
+    assert np.array_equal(after[11:131,19:179], before)
+    assert np.array_equal(thumbnail, after) and np.array_equal(inline_pixels, after)
+    assert len(expanded['layers']) == len(original['layers'])+1
+    for previous, current in zip(original['layers'],expanded['layers']):
+        assert current == {**previous,'x':previous['x']+19,'y':previous['y']+11}
+    old_mask = np.array(store.image(original['selection_asset']))[:,:,0]
+    new_mask = np.array(store.image(expanded['selection_asset']))[:,:,0]
+    assert np.array_equal(new_mask[11:131,19:179],old_mask) and new_mask.sum()==old_mask.sum()
+    extension=np.array(store.image(expanded['layers'][-1]['asset']))
+    outside=np.ones(extension.shape[:2],dtype=bool)
+    outside[11:131,19:179]=False
+    assert not extension[~outside].any() and np.all(extension[outside,3]==255)
+    await page.locator('.ph3-top [data-i18n=undo]').click()
+    reverted, undo_doc = await save(page,store,project)
+    assert np.array_equal(reverted,before) and undo_doc['layers']==original['layers']
+    await page.locator('.ph3-top [data-i18n=redo]').click()
+    redone, _ = await save(page,store,project)
+    assert np.array_equal(redone,after)
+    await page.reload()
+    await page.wait_for_function('!!window.ph3Harness')
+    reopened, saved = await save(page,store,project)
+    assert np.array_equal(reopened,after) and saved['layers']==expanded['layers']
+    assert len(queues) == queue_count+2
+    await page.close()
+    return dict(original_pixels=before.shape[0]*before.shape[1], original_rgba_changes=0,
+                extension_pixels=int(outside.sum()), drag_and_numeric_sync=True, cancel_queue_posts=0,
+                closed_preview_hidden_after_reload=True, queued=2, undo_redo_reload=True)
+
+
 async def new_flow(browser, url, store, queues, errors):
     project = fixture(store, blank=True)['id']
     page, panel = await open_editor(browser, url, project, errors, narrow=True)
@@ -249,6 +417,7 @@ async def lasso_flow(browser, url, store, queues, errors):
 async def run(output, replay):
     output.mkdir(exist_ok=True, parents=True)
     dev_server.NAMES.update(dev_server.generation.NATIVE_NODES)
+    dev_server.NAMES.update(dev_server.generation.OUTPAINT_MASK_NODES)
     dev_server.MODELS.update(NATIVE_MODELS)
     queues, errors = [], []
     with tempfile.TemporaryDirectory() as tmp:
@@ -272,6 +441,8 @@ async def run(output, replay):
                     report = {'selection': await selection_flow(browser, url, store, queues, errors, output),
                               'new_and_full': await new_flow(browser, url, store, queues, errors),
                               'lasso': await lasso_flow(browser, url, store, queues, errors)}
+                    for native, name in [(True,'minimax'),(False,'ph3')]:
+                        report['outpaint_'+name] = await outpaint_flow(browser,url,store,queues,errors,native)
                     if replay:
                         report['saved_candidate'] = await saved_flow(browser, url, store, queues, errors, output, replay)
                 finally:

@@ -148,9 +148,10 @@ def main(output):
             page.get_by_role('textbox',name='文字',exact=True).fill('PH3 IMAGE TOOL');page.get_by_role('textbox',name='文字',exact=True).press('Tab')
             set_num('文字サイズ',30);page.screenshot(path=str(output/'editor.png'))
             # Encoding is done by Pillow using preview-identical byte data.
-            click('export','.ph3-top');page.wait_for_function('!document.querySelector(".ph3-export-modal .primary").disabled')
+            click('export','.ph3-top');page.locator('[data-i18n-label=exportDestination]').select_option('browser');page.wait_for_function('!document.querySelector(".ph3-export-modal .primary").disabled')
             page.screenshot(path=str(output/'export.png'))
             def export_download(name):
+                page.locator('[data-i18n-label=exportDestination]').select_option('browser')
                 page.wait_for_function('!document.querySelector(".ph3-export-modal .primary").disabled')
                 with page.expect_download() as download:page.get_by_role('button',name='この設定で書き出す',exact=True).click()
                 dest=output/name;download.value.save_as(str(dest));done();return Image.open(dest),dest

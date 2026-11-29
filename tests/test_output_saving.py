@@ -49,6 +49,24 @@ class OutputTests(unittest.TestCase):
     self.assertEqual(saved.size,source.size);self.assertEqual(saved.getpixel((0,0))[3],0)
     self.assertGreater(saved.getpixel((10,10))[1],150)
     self.assertGreater(saved.getpixel((32,24))[0],200)
+ def test_outpaint_preview_writes_only_on_confirmation(self):
+  with tempfile.TemporaryDirectory() as t:
+   store=storage.Store(Path(t)/'store');rec=store.create(document(64,48))
+   source=store.put_image(Image.new('RGB',(64,48),'navy'))['asset']
+   job=store.create_job(rec['id'],dict(mode='outpaint',preview_only=True,source_asset=source,
+        region=[0,0,64,64],padding=dict(left=0,right=0,top=10,bottom=6),
+        output_save=dict(enabled=True,directory='',quality=80)))
+   out=Path(t)/'output'
+   with patch.dict(sys.modules,{'folder_paths':types.SimpleNamespace(get_output_directory=lambda:str(out))}):
+    finished=generation.capture_images(store,job['id'],[Image.new('RGB',(64,64),'yellow')])
+    self.assertFalse(list(out.rglob('*.webp')))
+    self.assertNotIn('saved_image',finished['results'][0])
+    for _ in range(2):
+     accepted=store.mark_job(job['id'],dict(accept_outpaint_preview=True))
+     self.assertTrue(accepted['outpaint_accepted'])
+    self.assertEqual(len(list(out.rglob('*.webp'))),1)
+    with Image.open(out/accepted['results'][0]['saved_image']) as saved:
+     self.assertEqual(saved.size,(64,64))
  def test_existing_files_are_never_overwritten(self):
   with tempfile.TemporaryDirectory() as t:
    store=storage.Store(Path(t)/'store');asset=store.put_image(Image.new('RGB',(8,8)))['asset'];job={'id':'job','request':{'output_save':{'enabled':True,'directory':'','quality':80}}}

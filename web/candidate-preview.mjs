@@ -1,4 +1,4 @@
-import {drawLayer} from './render.mjs?v=01bc95baa1764cb1';
+import {drawLayer} from './render.mjs?v=30111fb71c864e82';
 
 // The thumbnail and the editor's existing pan/zoom view use the same frozen images.
 export function candidatePreview({thumbnail, beforeButton, cache, onHold, onError, signal}) {
@@ -7,13 +7,13 @@ export function candidatePreview({thumbnail, beforeButton, cache, onHold, onErro
   let key = null, scene = null, held = null, busy = false;
 
   function paint(context, before) {
-    const {width, height, original, base, overlay, layer, rasters} = scene;
+    const {width, height, x, y, sourceWidth, sourceHeight, original, base, overlay, layer, rasters} = scene;
     context.clearRect(0, 0, width, height);
     const background = before ? original : base;
-    if (background) context.drawImage(background, 0, 0, width, height);
+    if (background) context.drawImage(background, x, y, sourceWidth, sourceHeight);
     if (!before) {
       drawLayer(context, layer, rasters);
-      if (overlay) context.drawImage(overlay, 0, 0, width, height);
+      if (overlay) context.drawImage(overlay, x, y, sourceWidth, sourceHeight);
     }
   }
   function drawThumbnail() {
@@ -81,8 +81,10 @@ export function candidatePreview({thumbnail, beforeButton, cache, onHold, onErro
         cache.prepare({layers: [layer]})
       ]);
       if (key !== nextKey || signal.aborted) return;
-      const [width, height] = request.canvas;
-      scene = {width, height, original, base, overlay, layer, rasters};
+      const [sourceWidth, sourceHeight] = request.canvas;
+      const pad = request.padding;
+      const width = pad ? layer.w : sourceWidth, height = pad ? layer.h : sourceHeight;
+      scene = {width, height, x:pad?.left||0, y:pad?.top||0, sourceWidth, sourceHeight, original, base, overlay, layer, rasters};
       const scale = Math.min(1, 500 / Math.max(width, height));
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));

@@ -1,4 +1,4 @@
-import {clone} from './core.mjs?v=01bc95baa1764cb1';
+import {clone} from './core.mjs?v=3599d571002020b5';
 
 // A result fingerprint separates a live adjustment from its baked provenance.
 // Legacy results with processing/paint modifiers cannot prove the old source is

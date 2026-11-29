@@ -77,6 +77,12 @@ export function hitLayer(doc, point, selected=null) {
   for(const layer of [...doc.layers].reverse()) {
     if(!layer.visible || layer.locked || ((layer.type==='frame'||layer.type==='speed')&&layer.id!==selected))continue;
     const p=localPoint(layer,point);
+    const hole=layer.generation?.outpaint;
+    if(hole&&layer.asset===hole.asset){
+      const [x,y,w,h]=hole.preserved;
+      const px=p.x*hole.width/layer.w,py=p.y*hole.height/layer.h;
+      if(px>=x&&px<x+w&&py>=y&&py<y+h)continue;
+    }
     if(p.x>=0&&p.y>=0&&p.x<=layer.w&&p.y<=layer.h)return layer;
   }
   return null;
@@ -88,8 +94,9 @@ export function candidateMatches(doc, job, projectId) {
 export function layerFromCandidate(doc, job, index=0) {
   const item=job.results[index];if(!item)throw Error('Missing generation result');
   const req=job.request;
-  let asset=req.mode==='lettering'?item.asset:item.raw_asset||item.asset;
-  let maskAsset=req.mask_asset||null;
+  const baked = req.mode==='lettering'||req.mode==='outpaint';
+  let asset=baked?item.asset:item.raw_asset||item.asset;
+  let maskAsset=req.mode==='outpaint'?null:req.mask_asset||null;
   if(req.mode==='selection'&&maskAsset){
     if(item.layer_asset)asset=item.layer_asset;
     else if(item.asset){
@@ -107,6 +114,8 @@ export function layerFromCandidate(doc, job, index=0) {
     generation:{job_id:job.id,result_index:index,mode:req.mode,prompt:req.prompt,original_prompt:req.original_prompt,
       seed:req.config.seed,models:req.config,source_asset:req.source_asset,raw_asset:item.raw_asset,
         mask_asset:req.mask_asset,generation_size:req.generation_size,region:req.region,...(reblend?{reblend}:{}),
+        ...(req.mode==='outpaint'?{outpaint:{asset:item.asset,width:item.w,height:item.h,
+          preserved:[req.padding.left,req.padding.top,...req.canvas]}}:{}),
         ...(req.mode==='lettering'?{preserved_lettering_asset:item.preserved_lettering_asset,glyph_rect:item.glyph_rect,lettering:req.lettering,source_layer_id:req.source_layer?.id,parent_job_id:req.parent_job_id,parent_result_index:req.parent_result_index,finish_only:!!req.finish_only}:{} )}});
 }
 export function addLetteringLayer(doc,job,index,name,{preserveExisting=false}={}){
