@@ -157,6 +157,7 @@ comicMenuHelp:["白黒仕上げか、設定した画像モデルでの漫画化�
   outpaintLeft:['左（px）','Left (px)'],outpaintRight:['右（px）','Right (px)'],
   outpaintTop:['上（px）','Top (px)'],outpaintBottom:['下（px）','Bottom (px)'],
   settingsApplied:['設定を適用しました。','Settings applied.'],
+  settingsNotRemembered:['設定は適用しました。次回用に記憶できなかったため、作品に保存してください。','Settings applied. Browser storage was unavailable, so save the project to keep them.'],
   outpaintLora:['アウトペイント用LoRA（任意）','Outpaint LoRA (optional)'],
   outpaintLoraStrength:['LoRA強度','LoRA strength'],
   outpaintLoraRestart:['LoRAを使うには、ComfyUIを再起動してください。','Restart ComfyUI to use the outpaint LoRA.'],

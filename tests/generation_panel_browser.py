@@ -382,6 +382,8 @@ async def lasso_flow(browser, url, store, queues, errors):
     await sub.fill('portraits/labels/')
     await dialog.locator('[data-i18n-label=autoSaveImages]').uncheck()
     await dialog.locator('.ph3-modal-actions .primary').click()
+    await expect(dialog.locator('.ph3-modal-actions [role=status]')).to_contain_text('設定を適用しました')
+    await dialog.locator('[data-ph3-close]').click()
     await expect(dialog).to_have_count(0)
     left = page.locator('.ph3-left')
     colors = [await left.locator('[data-i18n='+key+']').evaluate('e=>getComputedStyle(e).backgroundColor')

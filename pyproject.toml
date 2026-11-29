@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-ph3-image-tool"
-version = "0.9.3"
+version = "0.9.4"
 description = "Local P-H3 single-image generation and layered editing tool for ComfyUI"
 requires-python = ">=3.10"
 license = {file = "LICENSE"}

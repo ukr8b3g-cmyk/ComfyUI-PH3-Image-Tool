@@ -24,10 +24,10 @@ import {selectionBoundary,floodSelect,colorRangeMask,featherMask,selectionOperat
 import {RasterCache,imageRasterKey,previewRasterKey,modifiedRaster,canvas,drawDocument,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=30111fb71c864e82';
 import {BACKGROUND_PATTERNS,newBackgroundPattern,drawCanvasBackground} from './canvas-background.mjs?v=a593b933d3815a4a';
 import {BUBBLES,SFX,SYMBOLS,FRAMES,COMIC,SPEEDS,TEXT_STYLES} from './presets.mjs?v=01bc95baa1764cb1';
-import {t,nativeReferenceError} from './i18n.mjs?v=091f58e44bae5817';
+import {t,nativeReferenceError} from './i18n.mjs?v=6d097026aa4bd895';
 import {toScreen,toDocument,anchoredView,fitView,wheelPixels,visibleHandlePoints,resizeLayer} from './viewport.mjs?v=01bc95baa1764cb1';
 import {icon,presetOptions,presetThumbnail,layerThumbnail} from './graphics.mjs?v=4d3723c3c3c1f519';
-import {openProcessing} from './processing-ui.mjs?v=58baf94a3265918e';
+import {openProcessing} from './processing-ui.mjs?v=a2b0bcf02eadabec';
 import {openSelectionBlend} from './selection-blend-ui.mjs?v=91d751dd65211e77';
 import {openManga} from './manga-ui.mjs?v=70b57db252a50638';
 import {addMangaLayers} from './manga-core.mjs?v=7c7dff3bf14daefa';
@@ -39,10 +39,35 @@ const el=(tag,cls='',text=null)=>{const e=document.createElement(tag);if(cls)e.c
 function download(blob,name){const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function filePicker(accept,multiple=false){return new Promise(resolve=>{const input=document.createElement('input');input.type='file';input.accept=accept;input.multiple=multiple;input.onchange=()=>resolve([...input.files]);input.oncancel=()=>resolve([]);input.click();});}
 
+const editorDefaultsKey='ph3-tool:settings-defaults';
+const projectSettingsKey=id=>'ph3-tool:settings:'+id;
+function readSettingsPreference(key){
+  try{return JSON.parse(localStorage.getItem(key)||'null');}
+  catch{return null;}
+}
+function openedDocument(record,newProject=false){
+  const doc=clone(record.document);
+  const applied=readSettingsPreference(projectSettingsKey(record.id));
+  const settings=newProject?readSettingsPreference(editorDefaultsKey)
+    :applied?.revision===record.revision?applied.settings:null;
+  if(settings&&typeof settings==='object'&&!Array.isArray(settings))Object.assign(doc.settings,settings);
+  return doc;
+}
+function rememberSettings(record,settings){
+  try{
+    const projectKey=projectSettingsKey(record.id),applied=readSettingsPreference(projectKey);
+    const projectSettings={...(applied?.revision===record.revision?applied.settings:null),...settings};
+    const defaults={...readSettingsPreference(editorDefaultsKey),...settings};
+    localStorage.setItem(projectKey,JSON.stringify({revision:record.revision,settings:projectSettings}));
+    localStorage.setItem(editorDefaultsKey,JSON.stringify(defaults));
+    return true;
+  }catch{return false;}
+}
+
 export async function openStudio({client,projectId='',onApply=null,onClose=null,hostLocale=null,onGenerationJob=null,initialModelEngine=null,initialModelFiles=null}) {
   if(!document.querySelector('link[data-ph3-tool]')){const link=el('link');link.rel='stylesheet';link.href=styleURL;link.dataset.ph3Tool='1';await new Promise((resolve,reject)=>{link.onload=resolve;link.onerror=()=>{link.remove();reject(Error('Editor styles could not be loaded'));};document.head.append(link);});}
   let record=projectId?await client.get('/projects/'+projectId):await client.post('/projects',{});
-  let doc=clone(record.document);
+  let doc=openedDocument(record,!projectId);
   if(!projectId&&[NATIVE_IMAGE,'ph3'].includes(initialModelEngine))doc.settings.model_engine=initialModelEngine;
   const hostLanguage=()=>{const value=typeof hostLocale==='function'?hostLocale():hostLocale;return value&&value!=='auto'?value:document.documentElement.lang||navigator.language;};
   const syncLocale=()=>doc.settings.locale=localePreference(doc.settings,hostLanguage());syncLocale();
@@ -56,7 +81,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     try {
       const raw=localStorage.getItem(key);if(!raw)return null;
       let draft=null;try{draft=JSON.parse(raw);}catch{}
-      if(draft?.document&&JSON.stringify(draft.document)===JSON.stringify(saved.document))return null;
+      if(draft?.document&&JSON.stringify(draft.document)===JSON.stringify(openedDocument(saved)))return null;
       return {id:saved.id,key,raw,draft}; // Preserve malformed drafts for explicit export/discard too.
     } catch {return null;}
   }
@@ -327,7 +352,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     if(draftRecovery)throw Error(tr('recoverDraftHelp'));
     const snapshot=await snapshotForSave();
     const next=await client.put('/projects/'+record.id,{revision:record.revision,document:snapshot});
-    record=next;doc=clone(next.document);savedText=JSON.stringify(doc);clearTimeout(draftTimer);try{localStorage.removeItem('ph3-tool:draft:'+record.id);}catch{}
+    record=next;doc=clone(next.document);savedText=JSON.stringify(doc);clearTimeout(draftTimer);try{localStorage.removeItem('ph3-tool:draft:'+record.id);localStorage.removeItem(projectSettingsKey(record.id));}catch{}
     // Saving replaces layer objects; rebuild closures before accepting the next edit.
     renderProperties();renderLayers();
     if(apply&&!detached&&onApply)await onApply(record);
@@ -448,14 +473,17 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
           const result=await client.post('/export/image',{asset:asset.asset,...options,title:snapshot.title,location:chosen.id,directory:chosen.directory||''});
           saved=result.path;
         }
-        commit(d=>{d.settings.export_format=options.format;d.settings.export_quality=options.quality/100;d.settings.png_compression=options.png_compression;d.settings.webp_lossless=options.webp_lossless;},{canvasChange:false,refresh:false});
+        const exportSettings={export_format:options.format,export_quality:options.quality/100,
+          png_compression:options.png_compression,webp_lossless:options.webp_lossless,output_preferences_version:1};
+        commit(d=>Object.assign(d.settings,exportSettings),{canvasChange:false,refresh:false});
+        rememberSettings(record,exportSettings);
         finish();status(saved?tr('exported')+' · '+saved:tr('exported'));
       }catch(error){size.textContent=error.message;size.classList.add('error');}
       finally{writing=false;body.inert=false;syncDestination();}
     };
     refresh();await encode();
   }
-  async function switchRecord(next){selectionRecall=null;retouchSession=null;paintPreview=null;clearTimeout(draftTimer);record=next;doc=clone(next.document);savedText=JSON.stringify(doc);draftRecovery=readDraftRecovery(record);selected=null;history.clear();cache.dispose();jobs=[];currentJobs.clear();await restoreSelection();syncPrompt();localize();await loadJobs();await renderAll();fit();suggestModels();offerDraftRecovery();}
+  async function switchRecord(next,newProject=false){selectionRecall=null;retouchSession=null;paintPreview=null;clearTimeout(draftTimer);record=next;doc=openedDocument(next,newProject);syncLocale();savedText=JSON.stringify(doc);draftRecovery=readDraftRecovery(record);selected=null;history.clear();cache.dispose();jobs=[];currentJobs.clear();await restoreSelection();syncPrompt();localize();await loadJobs();await renderAll();fit();suggestModels();offerDraftRecovery();}
   function confirmSwitch(){return !dirty()||confirm(tr('confirmNew'));}
   async function newProject(){
     const {body,actions,finish,box}=modal(tr('newProject'));box.classList.add('ph3-new-project');
@@ -468,7 +496,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     const alpha=inputControl(doc.transparent,'checkbox');field(body,'transparent',alpha);
     const message=el('p','ph3-small');body.append(message);
     const create=button('create',async()=>{try{const width=Number(w.value),height=Number(h.value);checkNewSize(width,height);if(!confirmSwitch())return;
-      await withBusy(async()=>{let next=await client.post('/projects',{width,height});if(next.document.transparent!==alpha.checked){next.document.transparent=alpha.checked;next=await client.put('/projects/'+next.id,{revision:next.revision,document:next.document});}await switchRecord(next);});finish();status(tr('ready'));
+      await withBusy(async()=>{let next=await client.post('/projects',{width,height});if(next.document.transparent!==alpha.checked){next.document.transparent=alpha.checked;next=await client.put('/projects/'+next.id,{revision:next.revision,document:next.document});}await switchRecord(next,true);});finish();status(tr('ready'));
     }catch(error){message.textContent=error.message;message.classList.add('error');}});actions.prepend(create);
   }
   async function openProject(){
@@ -1216,7 +1244,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
       }
       const canvasBackground=background.value,canvasTransparent=transparent.checked;Object.assign(doc,originalCanvas);
       if(width!==doc.width||height!==doc.height||(title.value.slice(0,200)||'Untitled')!==doc.title||JSON.stringify(doc.settings)!==JSON.stringify(draft)||canvasBackground!==doc.background||canvasTransparent!==doc.transparent)commit(d=>{if(d.width!==width||d.height!==height){d.width=width;d.height=height;if(d.background_pattern)delete d.background_pattern.anchor;d.selection_asset=null;selection=new Uint8ClampedArray(width*height);invalidate();}d.title=title.value.slice(0,200)||'Untitled';d.settings=clone(draft);d.transparent=canvasTransparent;d.background=canvasBackground;});
-      history.limit=draft.history_limit;Object.assign(originalCanvas,{background:canvasBackground,transparent:canvasTransparent});localize();syncPrompt();fit();ok.textContent=tr('ok');appliedNotice.textContent=tr('settingsApplied');status(tr('ready'));
+      history.limit=draft.history_limit;Object.assign(originalCanvas,{background:canvasBackground,transparent:canvasTransparent});localize();syncPrompt();fit();ok.textContent=tr('ok');appliedNotice.textContent=tr(rememberSettings(record,doc.settings)?'settingsApplied':'settingsNotRemembered');status(tr('ready'));
       if(Object.keys(releaseNames).length){
         try{await client.queue({'1':{class_type:'PH3ImageToolReleaseModels',inputs:{project_id:record.id,...releaseNames}}});}
         catch(error){generationFailure(error);}
@@ -1228,6 +1256,11 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     const layer=selectedImage();if(layer.locked)throw Error(tr('locked'));
     const baseline=JSON.stringify(layer),project=record.id,snapshot=clone(doc),mask=new Uint8ClampedArray(selection);
     await openProcessing({action,onManga:()=>mangaModal(false),layer:clone(layer),doc:snapshot,cache,client,selection:mask,modal,tr,catalog,onError:fail,
+      onCutoutMethod:value=>{
+        const preference={last_cutout_method:value};
+        commit(d=>Object.assign(d.settings,preference),{canvasChange:false,refresh:false});
+        rememberSettings(record,preference);
+      },
       onApply:async(info,meta)=>{
         if(record.id!==project||JSON.stringify(doc.layers.find(l=>l.id===layer.id))!==baseline)throw Error(tr('processingConflict'));
         ensureLayerCapacity(doc);
@@ -1310,6 +1343,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     function rememberLora(){
       doc.settings[nameKey]=lora.value;
       if(Number.isFinite(strength.valueAsNumber)&&strength.validity.valid)doc.settings[strengthKey]=strength.valueAsNumber;
+      rememberSettings(record,{[nameKey]:doc.settings[nameKey],[strengthKey]:doc.settings[strengthKey]});
       stashDraft();updateToolbar();update();
     }
     lora.onchange=rememberLora;strength.onchange=rememberLora;
@@ -1867,7 +1901,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
   // Assemble a single editor surface. There is deliberately no comic-page or Quick Retouch workspace.
   top.append(el('span','ph3-brand','PH3 Image Tool'),button('newProject',newProject),button('openProject',openProject),button('editMenu',editMenu));
   const saveButton=button('save',save,'primary');top.append(saveButton,button('portable',exportProject,'ph3-optional'),button('export',exportImage));
-  const autoSaveLabel=el('label','ph3-auto-save'),autoSave=inputControl(doc.settings.save_generated_images!==false,'checkbox');autoSave.setAttribute('aria-label',tr('autoSaveImages'));autoSave.title=tr('autoSaveImagesHelp');autoSave.onchange=()=>commit(d=>{d.settings.save_generated_images=autoSave.checked;},{canvasChange:false,refresh:false});autoSaveLabel.append(autoSave,labelElement('span','','autoSaveImages'));top.append(autoSaveLabel,progressHome,shared.element);const undoButton=button('undo',undo),redoButton=button('redo',redo);top.append(undoButton,redoButton,button('settings',settings),button('help',help),button('close',()=>requestClose()));
+  const autoSaveLabel=el('label','ph3-auto-save'),autoSave=inputControl(doc.settings.save_generated_images!==false,'checkbox');autoSave.setAttribute('aria-label',tr('autoSaveImages'));autoSave.title=tr('autoSaveImagesHelp');autoSave.onchange=()=>{const preference={save_generated_images:autoSave.checked};commit(d=>Object.assign(d.settings,preference),{canvasChange:false,refresh:false});rememberSettings(record,preference);};autoSaveLabel.append(autoSave,labelElement('span','','autoSaveImages'));top.append(autoSaveLabel,progressHome,shared.element);const undoButton=button('undo',undo),redoButton=button('redo',redo);top.append(undoButton,redoButton,button('settings',settings),button('help',help),button('close',()=>requestClose()));
   left.append(button('image',()=>importImages(),'ph3-import-button'),labelElement('div','ph3-section-title','selection'));
   const tools=el('div','ph3-tool-grid');left.append(tools);
   for(const key of ['lasso','aiBrush','rect','ellipse','wand','colorRange','brush','erase','paint','pixelEraser']){const b=button(key,()=>setTool(key));b.dataset.tool=key;tools.append(b);}

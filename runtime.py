@@ -4,7 +4,7 @@ from pathlib import Path
 from .storage import Store
 from .cutout_model import MODELS as CUTOUT_MODELS
 
-TOOL_VERSION = "0.9.3"
+TOOL_VERSION = "0.9.4"
 
 @lru_cache(maxsize=1)
 def get_store():

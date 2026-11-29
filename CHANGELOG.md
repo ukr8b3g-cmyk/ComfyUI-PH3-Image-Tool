@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.4 — 2026-11-29
+
+- Add canvas expansion with a preview and a separate extension layer, with optional outpaint LoRA support.
+- Remove the image input and selection output from PH3 Image Tool. Retire the corresponding links when opening an older workflow.
+- Remember applied editor settings, including the output folder, when reopening the editor or creating a project.
+- Default to InSPyReNet for background removal and remember the last selected method.
+- Choose the configured folder, a one-time folder, or a browser download when exporting images.
+- See [release notes](docs/releases/v0.9.4.md).
+
 ## 0.9.3 — 2026-11-28
 
 - Add InSPyReNet and prompt for missing models after selecting an AI cutout method.
