@@ -55,13 +55,14 @@ MiniMax-H3-Imageでは `qwen3.5_9b_w4a8_gptq.safetensors` も選べます。同�
 
 ### キャンバスを広げて生成 / Expand canvas with AI
 
-![上下と右に余白を追加したアウトペイントの操作画面](docs/images/expand-canvas-panel.png)
+<p>
+  <img src="docs/images/expand-canvas-panel.png" alt="上下と右に余白を追加したアウトペイントの操作画面" width="300">
+  <img src="docs/images/expand-canvas-result.webp" alt="上と右に店内を、下に人物と床を描き足した結果" width="241">
+</p>
 
 **生成 → キャンバスを広げて生成** を開き、枠の辺や角をドラッグするか、上下左右に追加する幅をピクセルで入力します。指示欄は空欄のままでも元の風景の続きを生成できます。**プレビューを生成**で仕上がりを確認してから、**決定**で描き足し部分を別レイヤーに追加します。
 
 Open **Generate → Expand canvas with AI**. Drag an edge or corner, or enter the margins in pixels. Leave the prompt blank to continue the scene. Choose **Generate preview**, then **Apply extension** to add the new area as a separate layer and keep the original image intact.
-
-![上と右に店内を、下に人物と床を描き足した結果](docs/images/expand-canvas-result.webp)
 
 作例では元の880 × 1184 pxの画像を右310、上191、下203 px広げ、1190 × 1578 pxにしています。この機能はmainブランチで利用できます。
 
