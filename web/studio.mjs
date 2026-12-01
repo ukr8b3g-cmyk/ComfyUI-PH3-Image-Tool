@@ -24,10 +24,10 @@ import {selectionBoundary,floodSelect,colorRangeMask,featherMask,selectionOperat
 import {RasterCache,imageRasterKey,previewRasterKey,modifiedRaster,canvas,drawDocument,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=30111fb71c864e82';
 import {BACKGROUND_PATTERNS,newBackgroundPattern,drawCanvasBackground} from './canvas-background.mjs?v=a593b933d3815a4a';
 import {BUBBLES,SFX,SYMBOLS,FRAMES,COMIC,SPEEDS,TEXT_STYLES} from './presets.mjs?v=01bc95baa1764cb1';
-import {t,nativeReferenceError} from './i18n.mjs?v=6d097026aa4bd895';
+import {t,nativeReferenceError} from './i18n.mjs?v=69fa2f758e0efa63';
 import {toScreen,toDocument,anchoredView,fitView,wheelPixels,visibleHandlePoints,resizeLayer} from './viewport.mjs?v=01bc95baa1764cb1';
 import {icon,presetOptions,presetThumbnail,layerThumbnail} from './graphics.mjs?v=4d3723c3c3c1f519';
-import {openProcessing} from './processing-ui.mjs?v=a2b0bcf02eadabec';
+import {openProcessing} from './processing-ui.mjs?v=ec137a408dc96938';
 import {openSelectionBlend} from './selection-blend-ui.mjs?v=91d751dd65211e77';
 import {openManga} from './manga-ui.mjs?v=70b57db252a50638';
 import {addMangaLayers} from './manga-core.mjs?v=7c7dff3bf14daefa';
@@ -117,7 +117,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
   let progressJob=null,progressUnsubscribe=null,panelPromptId=null;
   abort.signal.addEventListener('abort',()=>progressUnsubscribe?.(),{once:true});
   const status=(text,error=false)=>{statusNode.textContent=text;statusNode.title=text;statusNode.classList.toggle('error',error);};
-  function button(key,fn,cls=''){const b=el('button',cls);const tone=actionTone(key);if(tone)b.dataset.tone=tone;b.append(icon(key),el('span','ph3-button-label',tr(key)));b.setAttribute('aria-label',tr(key));b.title=tr(key+'Help')===key+'Help'?tr(key):tr(key+'Help');b.type='button';b.dataset.i18n=key;setCommandState(b);if(fn)b.addEventListener('click',()=>{if(busy)return;Promise.resolve().then(fn).catch(fail);},events);return b;}
+  function button(key,fn,cls='',tone=actionTone(key)){const b=el('button',cls);if(tone)b.dataset.tone=tone;b.append(icon(key),el('span','ph3-button-label',tr(key)));b.setAttribute('aria-label',tr(key));b.title=tr(key+'Help')===key+'Help'?tr(key):tr(key+'Help');b.type='button';b.dataset.i18n=key;setCommandState(b);if(fn)b.addEventListener('click',()=>{if(busy)return;Promise.resolve().then(fn).catch(fail);},events);return b;}
   function fail(error){console.error('[PH3 Image Tool]',error);status(`${tr('error')}: ${error.message||error}`,true);}
   function generationMessage(text,error=false){
     if(error&&text.includes('Prompt upsampler returned empty or oversized text'))text=tr('enhancerOutputError');
@@ -1663,7 +1663,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
   function syncResultPanel(){
     const item=currentResult();
     resultPanel.hidden=!item||item.job.project_id!==record.id;
-    if(resultPanel.hidden){updatePreview(null,null,null,busy);return;}
+    if(resultPanel.hidden){generateButton.classList.add('primary');updatePreview(null,null,null,busy);return;}
     const {job,index,key}=item,{used,atCapacity,label,blend}=resultActions(job,index);
     const position=results.indexOf(item);
     resultNav.hidden=results.length<2;
@@ -1673,6 +1673,9 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     buttonLabel(resultAdopt,label);
     resultAdopt.title=tr(!used&&atCapacity?'layerCapacity':label);
     resultAdopt.disabled=!!busy||!!used||atCapacity||!expansionFits(job);
+    const readyToAdopt=label==='apply'&&!atCapacity;
+    resultAdopt.classList.toggle('primary',readyToAdopt);
+    generateButton.classList.toggle('primary',!readyToAdopt);
     resultBlend.hidden=!blend;resultBlend.disabled=!!busy||(!used&&atCapacity);
     resultVariant.hidden=!catalog?.image_variants;
     resultVariant.disabled=!!busy;
@@ -1900,7 +1903,14 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
 
   // Assemble a single editor surface. There is deliberately no comic-page or Quick Retouch workspace.
   top.append(el('span','ph3-brand','PH3 Image Tool'),button('newProject',newProject),button('openProject',openProject),button('editMenu',editMenu));
-  const saveButton=button('save',save,'primary');top.append(saveButton,button('portable',exportProject,'ph3-optional'),button('export',exportImage));
+  const saveButton=button('save',save,'primary');
+  const more=button('moreActions',()=>{
+    const {body,finish,box}=modal(tr('moreActions'));
+    box.classList.add('ph3-more-actions');
+    body.append(button('portable',()=>{finish();return exportProject();}));
+  },'ph3-compact-more');
+  more.setAttribute('aria-haspopup','dialog');
+  top.append(saveButton,button('portable',exportProject,'ph3-optional'),button('export',exportImage),more);
   const autoSaveLabel=el('label','ph3-auto-save'),autoSave=inputControl(doc.settings.save_generated_images!==false,'checkbox');autoSave.setAttribute('aria-label',tr('autoSaveImages'));autoSave.title=tr('autoSaveImagesHelp');autoSave.onchange=()=>{const preference={save_generated_images:autoSave.checked};commit(d=>Object.assign(d.settings,preference),{canvasChange:false,refresh:false});rememberSettings(record,preference);};autoSaveLabel.append(autoSave,labelElement('span','','autoSaveImages'));top.append(autoSaveLabel,progressHome,shared.element);const undoButton=button('undo',undo),redoButton=button('redo',redo);top.append(undoButton,redoButton,button('settings',settings),button('help',help),button('close',()=>requestClose()));
   left.append(button('image',()=>importImages(),'ph3-import-button'),labelElement('div','ph3-section-title','selection'));
   const tools=el('div','ph3-tool-grid');left.append(tools);
@@ -1950,13 +1960,14 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
   for(const key of ['generate','properties','layers','candidates']){const b=button(key==='generate'?'generationTab':key==='candidates'?'historyTab':key,()=>{if(key==='candidates')renderJobs();showTab(key);});b.dataset.tab=key;tabs.append(b);const panel=el('section','ph3-panel');panel.dataset.panel=key;panels[key]=panel;right.append(panel);}
 
   const gen=panels.generate,props=panels.properties,layerPanel=panels.layers;
-  const modeSelect=optionsSelect(Object.entries(GENERATION_MODE_LABELS).map(([mode,label])=>[mode,tr(label)]),'auto');field(gen,'mode',modeSelect);modeSelect.onchange=()=>{doc.canvas_revision++;stashDraft();updateToolbar();};
+  const modeSelect=optionsSelect(Object.entries(GENERATION_MODE_LABELS).map(([mode,label])=>[mode,tr(label)]),'auto');field(gen,'mode',modeSelect);modeSelect.onchange=updateToolbar;
   const sourceSelect=optionsSelect([['original',tr('original')],['ai',tr('ai')]],doc.prompt.source);sourceSelect.onchange=()=>{promptEdit('source',sourceSelect.value);syncPrompt();};field(gen,'prompt',sourceSelect);
   const originalText=el('textarea'),aiText=el('textarea');originalText.placeholder=tr('promptPlaceholder');originalText.setAttribute('aria-label',tr('original'));aiText.setAttribute('aria-label',tr('ai'));
   originalText.oninput=()=>promptEdit('original',originalText.value);aiText.oninput=()=>promptEdit('ai',aiText.value);gen.append(originalText,aiText);
   const removeFill=button('removeFill',fillRemovalPrompt,'ph3-remove-fill');gen.insertBefore(removeFill,originalText);
-  const generateButton=button('generate',()=>submitFromPanel(),'primary');
-  const genRow=el('div','ph3-row');genRow.append(button('enhance',()=>submitFromPanel('enhance')),generateButton);gen.append(genRow,button('outpaint',outpaintDialog));genRow.dataset.help='inputHint';genRow.title=tr('inputHint');
+  const generateButton=button('generate',()=>submitFromPanel(),'primary',null);
+  const enhanceButton=button('enhance',()=>submitFromPanel('enhance'),'',null);
+  const genRow=el('div','ph3-row ph3-generation-actions');genRow.append(enhanceButton,generateButton);gen.append(genRow,button('outpaint',outpaintDialog));genRow.dataset.help='inputHint';genRow.title=tr('inputHint');
   const genModelStatus=el('p','ph3-model-status warn');genModelStatus.setAttribute('role','status');genModelStatus.hidden=true;gen.append(genModelStatus);
   const genError=el('p','ph3-model-status warn');genError.setAttribute('role','alert');genError.hidden=true;gen.append(genError);
 
@@ -1971,7 +1982,7 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
   const resultBefore=button('compareBefore',null);
   const updatePreview=candidatePreview({thumbnail,beforeButton:resultBefore,cache,signal:abort.signal,onError:fail,
     onHold:view=>{canvasComparison=view;draw();}});
-  const resultAdopt=button('apply',()=>{const {job,index}=currentResult();return adopt(job,index);});
+  const resultAdopt=button('apply',()=>{const {job,index}=currentResult();return adopt(job,index);},'',null);
   const resultBlend=button('selectionBlend',()=>{
     const {job,index}=currentResult();return adjustSelectionBlend(doc.layers.find(l=>matchesResult(l,job,index))?.id,job,index);
   });
@@ -1980,8 +1991,10 @@ export async function openStudio({client,projectId='',onApply=null,onClose=null,
     if(await submitFromPanel('variant',{variant_of:job.id})){selectedResult=null;syncResultPanel();}
   });
   const resultButtons=el('div','ph3-result-actions');
-  resultButtons.append(resultBefore,resultAdopt,resultBlend,resultVariant);
-  resultPanel.append(resultHeader,thumbnail,resultButtons);
+  resultButtons.append(resultBefore,resultAdopt);
+  const followUp=el('div','ph3-result-actions ph3-result-followup');
+  followUp.append(resultBlend,resultVariant);
+  resultPanel.append(resultHeader,thumbnail,resultButtons,followUp);
 
   gen.append(labelElement('div','ph3-section-title','references'));const refsBox=el('div');const refButton=button('addReference',addReference);refButton.dataset.help='newRefs';refButton.title=tr('newRefs');const refDrop=el('div','ph3-reference-drop');refDrop.dataset.help='referenceDropHelp';refDrop.title=tr('referenceDropHelp');refDrop.append(refsBox,refButton,labelElement('div','ph3-small','referenceDrop'));
   refDrop.ondragover=e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();e.stopPropagation();refDrop.classList.add('drag-active');}};

@@ -19,9 +19,17 @@ def check(browser, directory):
     custom = directory / 'custom'
     output.mkdir()
     custom.mkdir()
+    downloads, previews = [], []
 
     class SettingsHarness(Harness):
         def rpc(self, op, path, data=None):
+            if path == '/cutout/model/download' and op == 'post':
+                assert data['confirmed'] is True
+                downloads.append(data.get('method', 'isnet'))
+                return {'value': {'model_available': True}}
+            if path == '/process' and op == 'post' and data['action'] == 'remove_background':
+                previews.append(data['method'])
+                return {'value': {'asset': data['asset']}}
             if path == '/output/locations':
                 value = ({'default': str(output), 'locations': []} if op == 'get'
                          else output_locations.choose(self.store, data['path']))
@@ -130,8 +138,27 @@ def check(browser, directory):
     top.locator('button[data-i18n=close]').click()
     page.locator('button[data-i18n=discardAndClose]').click()
     launch(cutout_id)
-    expect(cutout()).to_have_value('isnet')
+    methods = cutout()
+    expect(methods).to_have_value('isnet')
     expect(page.locator('.ph3-modal')).to_have_count(1)
+    panel = page.locator('.ph3-cutout-modal')
+    refresh = panel.locator('.ph3-modal-actions [data-tone=blue]')
+    confirm = page.locator('.ph3-modal').last
+    completed = []
+    for name in ('isnet', 'inspyrenet'):
+        methods.select_option(name)
+        refresh.click()
+        confirm.locator('[data-ph3-close]').click()
+        expect(page.locator('.ph3-modal')).to_have_count(1)
+        assert downloads == previews == completed
+        refresh.click()
+        confirm.locator('.ph3-modal-actions button.primary').click()
+        expect(panel.locator('.ph3-modal-actions button.primary')).to_be_enabled()
+        completed.append(name)
+        assert downloads == previews == completed
+        refresh.click()
+        expect(panel.locator('.ph3-modal-actions button.primary')).to_be_enabled()
+        assert downloads == previews == completed
     context.close()
 
 

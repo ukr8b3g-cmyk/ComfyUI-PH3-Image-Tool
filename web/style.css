@@ -206,6 +206,15 @@
 .ph3-result-actions button{padding:6px 4px;font-size:11px}
 .ph3-result-actions [aria-pressed=true]{border-color:var(--accent)}
 .ph3-result-actions [data-i18n=compareBefore]{touch-action:none}
+.ph3-top button.ph3-compact-more,.ph3-compact-more .ph3-icon{display:none}
+.ph3-modal.ph3-more-actions{width:min(320px,96%);height:auto;min-height:0}
+@media(max-width:850px){.ph3-top button.ph3-compact-more{display:inline-flex}}
+.ph3-generation-actions>button,.ph3-result-actions>button{white-space:normal;line-height:1.35}
+.ph3-generation-actions>[data-i18n=generate]{flex:1.4;min-height:34px}
+.ph3-result-actions>[data-i18n=apply]{min-height:34px}
+.ph3-result-followup{margin-top:8px}
+.ph3-result-followup>button{color:var(--muted)}
+.ph3-result-actions>[hidden]+[data-i18n=apply]{grid-column:1/-1}
 
 /* Outpainting edits a draft frame, independently of the selection and layer tools. */
 .ph3-modal.ph3-outpaint-dialog {width:min(1320px,98%);height:min(840px,94%);}

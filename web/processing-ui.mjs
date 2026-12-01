@@ -99,7 +99,7 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
    if(!explicit&&!bgCache.has(key))return null;
    if(!modelReady(name)){
     if(!pendingModels.has(name)){
-     pendingModels.set(name,ensureCutoutModel({client,catalog,method:name,confirmDownload:confirmModelDownload,onStatus:message=>{if(!closed&&method===selected)resultLabel.textContent=message;},tr}).finally(()=>pendingModels.delete(name)));
+     pendingModels.set(name,ensureCutoutModel({client,catalog,method:name,confirmDownload:confirmModelDownload,onStatus:message=>{if(!closed&&method===name)resultLabel.textContent=message;},tr}).finally(()=>pendingModels.delete(name)));
     }
     await pendingModels.get(name);
     if(closed||method!==name)throw new DOMException('Selection changed','AbortError');

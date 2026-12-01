@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from zipfile import ZipFile
 
 from aiohttp import web
 import numpy as np
@@ -119,6 +120,14 @@ async def selection_flow(browser, url, store, queues, errors, output):
     request = job['request']
     assert job['status'] == 'succeeded' and request['mode'] == 'selection' and request['prompt'] == instruction
     assert request['comparison_plates'] and len(queues) == 1
+    saved_doc = await page.evaluate('ph3Harness.editor.snapshot()')
+    for scope in ('full', 'auto'):
+        await modes.select_option(scope)
+        await expect(adopt).to_have_accessible_name('レイヤーに採用')
+    assert saved_doc == await page.evaluate('ph3Harness.editor.snapshot()')
+    await expect(page.locator('.ph3-top [data-i18n=save]')).not_to_contain_text('*')
+    await expect(panel.locator('.primary:visible')).to_have_count(1)
+    assert await adopt.evaluate("e=>e.classList.contains('primary')")
     initial = await canvas_image(thumb)
     original = np.array(store.image(request['comparison_asset']))
     selected = store.image(request['selection_asset']).getchannel('R')
@@ -165,6 +174,7 @@ async def selection_flow(browser, url, store, queues, errors, output):
     assert {**variant['config'], 'seed': request['config']['seed']} == request['config']
     assert len(queues) == 2 and await text.input_value() == '次の作業のための別の指示'
     await expect(adopt).to_be_enabled()
+    await expect(adopt).to_have_accessible_name('現在の画面へ手動取り込み')
     await panel.locator('[data-i18n=nextResult]').click()
     await expect(adopt).to_be_disabled()
     await expect(before).to_be_enabled()
@@ -347,6 +357,7 @@ async def new_flow(browser, url, store, queues, errors):
     page, panel = await open_editor(browser, url, project, errors, narrow=True)
     button = panel.locator('[data-i18n=generate]')
     await expect(button).to_have_accessible_name('Generate new image')
+    assert await button.evaluate("e=>e.classList.contains('primary')")
     await expect(panel.locator('[data-i18n=removeFill]')).to_be_hidden()
     start = len(queues)
     await button.click()
@@ -359,7 +370,33 @@ async def new_flow(browser, url, store, queues, errors):
     await button.click()
     await page.wait_for_function('ph3Harness.editor.snapshot().layers.length===2')
     assert store.jobs(project)[0]['request']['mode'] == 'full' and len(queues) == start + 2
-    await expect(panel.locator('[data-i18n=apply]')).to_be_disabled()
+    adopted = panel.locator('[data-i18n=apply]')
+    await expect(adopted).to_be_disabled()
+    await expect(adopted).to_have_accessible_name('Applied')
+    top = page.locator('.ph3-top')
+    more = top.get_by_role('button', name='More actions')
+    direct = top.locator('[data-i18n=portable]')
+    await expect(direct).to_be_visible()
+    await expect(more).to_be_hidden()
+    for width in (850, 800):
+        await page.set_viewport_size(dict(width=width, height=800))
+        await expect(direct).to_be_hidden()
+        await more.focus()
+        await page.keyboard.press('Enter')
+        dialog = page.get_by_role('dialog', name='More actions')
+        export = dialog.get_by_role('button', name='Export project')
+        await expect(export).to_be_visible()
+        if width == 850:
+            await page.keyboard.press('Escape')
+            await expect(more).to_be_focused()
+        else:
+            async with page.expect_download() as downloaded:
+                await export.click()
+            archive = await downloaded.value
+            assert archive.suggested_filename.endswith('.ph3tool')
+            with ZipFile(await archive.path()) as files:
+                assert files.testzip() is None
+                assert json.loads(files.read('project.json')) == store.read(project)['document']
     await page.close()
     return {'auto_apply': True, 'new_and_full_queue_posts': 2, 'duplicate_layers': 0}
 
