@@ -24,10 +24,10 @@ import {selectionBoundary,floodSelect,colorRangeMask,featherMask,selectionOperat
 import {RasterCache,imageRasterKey,previewRasterKey,modifiedRaster,canvas,drawDocument,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=30111fb71c864e82';
 import {BACKGROUND_PATTERNS,newBackgroundPattern,drawCanvasBackground} from './canvas-background.mjs?v=a593b933d3815a4a';
 import {BUBBLES,SFX,SYMBOLS,FRAMES,COMIC,SPEEDS,TEXT_STYLES} from './presets.mjs?v=01bc95baa1764cb1';
-import {t,nativeReferenceError} from './i18n.mjs?v=69fa2f758e0efa63';
+import {t,nativeReferenceError} from './i18n.mjs?v=971f46cb1a3f45a7';
 import {toScreen,toDocument,anchoredView,fitView,wheelPixels,visibleHandlePoints,resizeLayer} from './viewport.mjs?v=01bc95baa1764cb1';
 import {icon,presetOptions,presetThumbnail,layerThumbnail} from './graphics.mjs?v=4d3723c3c3c1f519';
-import {openProcessing} from './processing-ui.mjs?v=ec137a408dc96938';
+import {openProcessing} from './processing-ui.mjs?v=d57038c05d191e30';
 import {openSelectionBlend} from './selection-blend-ui.mjs?v=91d751dd65211e77';
 import {openManga} from './manga-ui.mjs?v=70b57db252a50638';
 import {addMangaLayers} from './manga-core.mjs?v=7c7dff3bf14daefa';

@@ -13,6 +13,7 @@ from .generation import prepare_job
 from .selection_blend import reblend
 from .processing import comic, color_cutout, selection_cutout, onnx_cutout, COMIC_PRESETS
 from . import cutout_model as cutout_weights
+from . import cutout_runtime
 from .runtime import TOOL_VERSION, get_store, model_catalog
 from . import lettering
 from .exporting import encode_image, save_export
@@ -113,6 +114,12 @@ def register_routes(routes, store_provider=get_store, catalog_provider=model_cat
         method = body.get("method", "isnet")
         result = await asyncio.to_thread(cutout_weights.download, selected_model_path(method), body.get("confirmed", False), method)
         return web.json_response(result)
+
+    @routes.post(BASE + "/cutout/runtime/setup")
+    @guarded
+    async def setup_cutout_runtime(request):
+        body = await json_body(request)
+        return web.json_response(await asyncio.to_thread(cutout_runtime.setup, body.get("confirmed")))
 
     @routes.get(BASE + "/output/locations")
     @guarded

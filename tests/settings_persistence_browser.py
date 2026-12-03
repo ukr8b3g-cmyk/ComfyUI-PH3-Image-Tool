@@ -20,9 +20,14 @@ def check(browser, directory):
     output.mkdir()
     custom.mkdir()
     downloads, previews = [], []
+    setups = []
 
     class SettingsHarness(Harness):
         def rpc(self, op, path, data=None):
+            if path == '/cutout/runtime/setup' and op == 'post':
+                assert data['confirmed'] is True
+                setups.append(True)
+                return {'value': {'onnx_available': True}}
             if path == '/cutout/model/download' and op == 'post':
                 assert data['confirmed'] is True
                 downloads.append(data.get('method', 'isnet'))
@@ -41,7 +46,7 @@ def check(browser, directory):
                 return {'value': output_locations.folders(data['path'])}
             return super().rpc(op, path, data)
 
-    models = {**MODELS, 'cutout': {'onnx_available': True, 'model_available': False,
+    models = {**MODELS, 'cutout': {'onnx_available': False, 'runtime_setup_on_confirmation': True, 'model_available': False,
                                  'inspyrenet_available': False}}
     harness = SettingsHarness(directory / 'store', models)
     saved = harness.store.create(document(128, 96))
@@ -151,10 +156,12 @@ def check(browser, directory):
         confirm.locator('[data-ph3-close]').click()
         expect(page.locator('.ph3-modal')).to_have_count(1)
         assert downloads == previews == completed
+        assert len(setups) == int(bool(completed))
         refresh.click()
         confirm.locator('.ph3-modal-actions button.primary').click()
         expect(panel.locator('.ph3-modal-actions button.primary')).to_be_enabled()
         completed.append(name)
+        assert len(setups) == 1
         assert downloads == previews == completed
         refresh.click()
         expect(panel.locator('.ph3-modal-actions button.primary')).to_be_enabled()

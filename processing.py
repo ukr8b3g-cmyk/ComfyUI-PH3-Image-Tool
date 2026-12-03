@@ -1,11 +1,11 @@
 """CPU comic finishing and local cutout; never downloads weights or dependencies."""
 from __future__ import annotations
-import importlib.util
 import threading
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 from .cutout_model import model_file
+from .cutout_runtime import onnx_available
 from .schema import ToolError, number
 
 COMIC_PRESETS = ("grayscale", "manga", "ink", "soft", "bold", "screentone")
@@ -85,10 +85,6 @@ def selection_cutout(image, mask):
     out = image.convert("RGBA")
     out.putalpha(ImageChops.multiply(out.getchannel("A"), mask.convert("L")))
     return out
-
-
-def onnx_available():
-    return importlib.util.find_spec("onnxruntime") is not None
 
 
 def isnet_cutout(image, model_path):

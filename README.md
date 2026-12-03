@@ -78,6 +78,10 @@ For the optional MiniMax-H3-Image outpaint LoRA, download the 1500-step file abo
 
 Select an image layer and open **Remove background**. InSPyReNet is selected on first use, and the dialog remembers the last method. Choose **Update preview** to compare the original with the transparent result, then **Apply as a new layer**. Click the preview to refine removal or restoration regions and adjust the edges as needed.
 
+初回の **プレビューを更新** で、不足しているものと容量の目安が表示されます。確認すると、ComfyUI の Python に CPU 用 ONNX Runtime をセットアップし、選択したモデルを取得します。導入済みのものは再利用します。
+
+On the first **Update preview**, the dialog lists the missing components and their approximate download sizes. Confirm to install CPU ONNX Runtime in ComfyUI’s Python environment and download the selected model. Installed components are reused.
+
 ## v0.9.4でできること
 
 | 操作 | 内容 |
@@ -92,7 +96,7 @@ Select an image layer and open **Remove background**. InSPyReNet is selected on 
 | キャンバス背景 | 最下段の背景を表示切替。透過・単色・グラデーション・網点・平行線・市松 |
 | 調整・描画 | 選択プロパティから色相/彩度、明るさ/コントラスト、RGB/各色カーブ、塗り、透明化、コピー、部分生成、効果文字配置。元データ付き調整と透明ペイントをレイヤーとして保持 |
 | 漫画仕上げ | CPU漫画フィルター、P-H3漫画フィルター。元画像を保持し、白地・トーン・線画/ベタ・白抜きの4レイヤーへ分離 |
-| 背景削除 | InSPyReNet・ISNet・色指定・選択範囲に対応。初回はInSPyReNetを選択し、以後は前回の方式を記憶します。AI方式を使えない環境では色指定から始まります。未取得のAI方式は［プレビューを更新］の操作後に取得を確認します。結果は透過レイヤーに適用できます。CPUで動作し、初回に取得したモデルを再利用します（ISNet 約179 MB、InSPyReNet 約395 MB）。 |
+| 背景削除 | InSPyReNet・ISNet・色指定・選択範囲に対応。初回はInSPyReNetを選択し、以後は前回の方式を記憶します。［プレビューを更新］で必要なセットアップを確認し、結果を透過レイヤーに適用できます。CPUで動作し、初回に取得したモデルを再利用します（ISNet 約179 MB、InSPyReNet 約395 MB）。 |
 | UI | 分離できるプロパティ/レイヤー/履歴、コンパクトな新規/復元画面、4色の重要操作、共有スウォッチ。表示回転は上部操作バーとRキー |
 
 [現行の操作ガイド](docs/USAGE.md) / [リリース内容](docs/releases/v0.9.4.md) / [変更履歴](CHANGELOG.md)

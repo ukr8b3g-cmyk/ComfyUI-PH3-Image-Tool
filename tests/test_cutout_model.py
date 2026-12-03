@@ -34,6 +34,20 @@ class DownloadTests(unittest.TestCase):
     with self.assertRaises(Exception):m.download(p,True)
     self.assertFalse(p.exists());self.assertEqual(list(Path(t).iterdir()),[])
 class RouteTests(unittest.IsolatedAsyncioTestCase):
+ async def test_runtime_setup_requires_consent_and_reuses_available_provider(self):
+  routes=web.RouteTableDef()
+  api.register_routes(routes)
+  app=web.Application()
+  app.add_routes(routes)
+  path='/ph3_image_tool/cutout/runtime/setup'
+  async with TestClient(TestServer(app)) as client:
+   with patch.object(api.cutout_runtime,'onnx_available',return_value=True), patch.object(api.cutout_runtime.subprocess,'run') as install:
+    for consent in (None,False,1,'true'):
+     self.assertEqual((await client.post(path,json={'confirmed':consent})).status,403)
+    self.assertEqual((await client.post(path,json={'confirmed':True},headers={'Origin':'https://other.example'})).status,403)
+    self.assertEqual(await (await client.post(path,json={'confirmed':True})).json(),{'onnx_available':True})
+    install.assert_not_called()
+
  async def test_consent_and_origin_required_and_status_is_read_only(self):
   with tempfile.TemporaryDirectory() as t:
    p=Path(t)/'model.onnx';routes=web.RouteTableDef();api.register_routes(routes,lambda:storage.Store(Path(t)/'store'),lambda:{},lambda:[],lambda:p)

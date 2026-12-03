@@ -34,6 +34,7 @@ def model_catalog():
     isnet_name = CUTOUT_MODELS["isnet"].filename
     result["cutout"] = {"onnx_available": onnx_available(), "model_available": (cutout_dir / isnet_name).is_file(),
                          "inspyrenet_available": (cutout_dir / CUTOUT_MODELS["inspyrenet"].filename).is_file(),
-                         "model": isnet_name, "network_downloads": False, "download_on_confirmation": True}
+                         "model": isnet_name, "network_downloads": False, "download_on_confirmation": True,
+                         "runtime_setup_on_confirmation": True}
     result["storage"] = str(get_store().root)
     return result

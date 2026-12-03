@@ -1,4 +1,4 @@
-import {ensureCutoutModel} from './cutout-model.mjs?v=0fa2b90ba262c881';
+import {ensureCutoutModel} from './cutout-model.mjs?v=3b9f084436a5e910';
 import {canvas,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=30111fb71c864e82';
 import {maskBounds} from './selection.mjs?v=01bc95baa1764cb1';
 import {COMIC_DEFAULTS,COMIC_STYLES,comicAsync,processComic} from './comic-engine.mjs?v=01bc95baa1764cb1';
@@ -54,8 +54,9 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
     ['inspyrenet',tr('inspyrenetMethod')],['isnet',tr('aiMethod')],
     ['color',tr('colorMethod')],['selection',tr('selectionMethod')]
   ],method,value=>{method=value;onCutoutMethod?.(value);updateModelNote();});
-  methodSelect.querySelector('[value=isnet]').disabled=!catalog?.cutout?.onnx_available;
-  methodSelect.querySelector('[value=inspyrenet]').disabled=!catalog?.cutout?.onnx_available||catalog.cutout.inspyrenet_available===undefined;
+  const aiAvailable=catalog?.cutout?.onnx_available||catalog?.cutout?.runtime_setup_on_confirmation;
+  methodSelect.querySelector('[value=isnet]').disabled=!aiAvailable;
+  methodSelect.querySelector('[value=inspyrenet]').disabled=!aiAvailable||catalog.cutout.inspyrenet_available===undefined;
   if(!methodSelect.value)methodSelect.value='inspyrenet';
   if(methodSelect.selectedOptions[0].disabled)methodSelect.value='color';
   method=methodSelect.value;
@@ -79,15 +80,20 @@ export async function openProcessing({action,layer,doc,cache,client,selection,mo
  }
  note.textContent=tr('processingNote');
  function updateModelNote(){
-  const key=(method==='isnet'||method==='inspyrenet')&&!modelReady(method)?method+'Missing':null;
-  modelNote.textContent=key?tr(key):'';
-  modelNote.hidden=!key;
+  const messages=[];
+  if(method==='isnet'||method==='inspyrenet'){
+   if(!catalog.cutout.onnx_available)messages.push(tr('cutoutRuntimeMissing'));
+   if(!catalog.cutout[method==='inspyrenet'?'inspyrenet_available':'model_available'])messages.push(tr(method+'Missing'));
+  }
+  modelNote.textContent=messages.join(' ');
+  modelNote.hidden=!messages.length;
  }
- function confirmModelDownload(message){
+ function confirmModelDownload(message,needsRuntime){
   return new Promise(resolve=>{
-   const dialog=modal(tr('downloadModel'),{maximizable:false});
+   const label=tr(needsRuntime?'cutoutSetup':'downloadModel');
+   const dialog=modal(label,{maximizable:false});
    const prompt=el('p','ph3-small',message);prompt.style.whiteSpace='pre-line';dialog.body.append(prompt);
-   const yes=el('button','primary',tr('downloadModel'));
+   const yes=el('button','primary',label);
    yes.onclick=()=>{resolve(true);dialog.finish();};dialog.actions.prepend(yes);
    dialog.box.addEventListener('ph3-close',()=>resolve(false),{once:true});
   });

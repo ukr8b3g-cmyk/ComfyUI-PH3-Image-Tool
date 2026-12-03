@@ -2,6 +2,11 @@ const pairs={
 editMenu:['編集','Edit'],copyPixels:['コピー（Ctrl+C）','Copy (Ctrl+C)'],copyMerged:['表示合成をコピー','Copy Merged'],cutPixels:['切り取り（Ctrl+X）','Cut (Ctrl+X)'],pastePixels:['貼り付け（Ctrl+V）','Paste (Ctrl+V)'],duplicatePixels:['選択部分を複製（Ctrl+J）','Duplicate Selection (Ctrl+J)'],pasted:['貼り付け画像','Pasted Image'],copyDone:['コピー済み','Copied'],cutDone:['切り取り済み','Cut'],pasteDone:['貼り付け済み','Pasted'],emptyPixels:['選択範囲に画像がありません','No image pixels in selection'],clipboardNoImage:['貼り付ける画像がありません','No image to paste'],clipboardTooLarge:['貼付画像は64 MiBまでです','Clipboard image exceeds 64 MiB'],
 
 downloadModel:['モデルをダウンロード','Download model'],
+cutoutSetup:['セットアップ','Set up'],
+cutoutRuntimeMissing:['CPU版ONNX Runtimeのセットアップが必要です。','CPU ONNX Runtime needs setup.'],
+cutoutRuntimeConfirm:['ComfyUIのPython環境にCPU版ONNX Runtimeをインストールしますか？ 配布ファイルはWindows x64・Python 3.12の1.26.0で約13 MBです。実際の容量は環境と依存パッケージによって変わります。','Install CPU ONNX Runtime in the ComfyUI Python environment? The 1.26.0 wheel for Windows x64 and Python 3.12 is about 13 MB. The download varies by platform and dependencies.'],
+cutoutRuntimeInstalling:['CPU版ONNX Runtimeをインストール中…','Installing CPU ONNX Runtime…'],
+cutoutRuntimeFailed:['ONNX Runtimeを読み込めません。ComfyUIのログを確認してください。','Could not load ONNX Runtime. Check the ComfyUI log.'],
 autoSaveImages:['自動保存','Auto-save'],autoSaveImagesHelp:['生成結果をWebPで保存します。部分生成では元画像と合成した全体画像を保存します。','Save generated results as WebP. For selection edits, save the result composited onto the source image.'],
 save_generated_images:['生成結果をWebPで自動保存','Auto-save generated results as WebP'],save_image_directory:['画像の保存先','Save image directory'],outputDirectoryHelp:["生成結果は選択したフォルダーへWebPで保存します。未指定ならComfyUIの標準outputを使います。編集キャンバスの書き出しは別操作です。", "Generated results are saved as WebP in the selected folder, or ComfyUI output by default. Exporting the edited canvas is a separate action."],imageSavedTo:['WebP保存先:','WebP saved to:'],
 

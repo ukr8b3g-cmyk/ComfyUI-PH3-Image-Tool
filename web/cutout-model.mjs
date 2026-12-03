@@ -1,9 +1,21 @@
 // The caller owns the once-per-dialog prompt; no download without a positive answer.
 export async function ensureCutoutModel({client,catalog,method='isnet',confirmDownload,onStatus,tr}){
  const flag=method==='inspyrenet'?'inspyrenet_available':'model_available';
- if(catalog.cutout?.[flag])return true;
- if(!catalog.cutout?.onnx_available)return false;
- if(!await confirmDownload(tr(method+'DownloadConfirm')))return false;
+ const state=catalog.cutout;
+ if(!state || (!state.onnx_available && !state.runtime_setup_on_confirmation))return false;
+ const needsRuntime=!state.onnx_available,needsModel=!state[flag];
+ if(!needsModel && !needsRuntime)return true;
+ const steps=[];
+ if(needsRuntime)steps.push(tr('cutoutRuntimeConfirm'));
+ if(needsModel)steps.push(tr(method+'DownloadConfirm'));
+ if(!await confirmDownload(steps.join('\n\n'),needsRuntime))return false;
+ if(needsRuntime){
+  onStatus(tr('cutoutRuntimeInstalling'));
+  const runtime=await client.post('/cutout/runtime/setup',{confirmed:true});
+  if(!runtime.onnx_available)throw Error(tr('cutoutRuntimeFailed'));
+  state.onnx_available=true;
+ }
+ if(!needsModel)return true;
  onStatus(tr(method+'Downloading'));
  let result;
  const body=method==='isnet'?{confirmed:true}:{confirmed:true,method};

@@ -5,7 +5,7 @@ description = "Local P-H3 single-image generation and layered editing tool for C
 requires-python = ">=3.10"
 license = {file = "LICENSE"}
 # Runtime uses ComfyUI's existing Pillow, NumPy, PyTorch and aiohttp.
-# ONNX Runtime is an optional, preinstalled integration, never auto-installed.
+# The optional CPU ONNX Runtime can be installed on demand from the cutout dialog.
 dependencies = []
 
 [project.urls]
