@@ -4,7 +4,10 @@ export async function loadFont(font){
  if(!font?.id)return;
  if(!pending.has(font.id)){
   const family=`PH3Font_${font.id}`;
-  const promise=new FontFace(family,`url("/ph3_image_tool/fonts/${encodeURIComponent(font.id)}")`).load().then(face=>{document.fonts.add(face);return family;});
+  const path=`/ph3_image_tool/fonts/${encodeURIComponent(font.id)}`;
+  // The standalone development server has no ComfyUI host or API prefix.
+  const url=globalThis.comfyAPI?.app?.app?.api?.apiURL?.(path) ?? path;
+  const promise=new FontFace(family,`url(${JSON.stringify(url)})`).load().then(face=>{document.fonts.add(face);return family;});
   pending.set(font.id,promise);promise.catch(()=>pending.delete(font.id));
  }
  return pending.get(font.id);

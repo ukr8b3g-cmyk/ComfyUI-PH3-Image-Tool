@@ -1,7 +1,7 @@
 import {clone,makeLayer} from './core.mjs?v=3599d571002020b5';
-import {canvas,drawLayer,toBlob} from './render.mjs?v=30111fb71c864e82';
+import {canvas,drawLayer,toBlob} from './render.mjs?v=d65394d90aaafabf';
 import {fitTextBox} from './source-text.mjs?v=01bc95baa1764cb1';
-import {prepareFonts} from './source-fonts.mjs?v=01bc95baa1764cb1';
+import {prepareFonts} from './source-fonts.mjs?v=e5096be0924cf0bb';
 import {inlineProgress} from './inline-progress.mjs?v=01bc95baa1764cb1';
 
 const el=(tag,cls='',text='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text;return n;};

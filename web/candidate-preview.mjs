@@ -1,4 +1,4 @@
-import {drawLayer} from './render.mjs?v=30111fb71c864e82';
+import {drawLayer} from './render.mjs?v=d65394d90aaafabf';
 
 // The thumbnail and the editor's existing pan/zoom view use the same frozen images.
 export function candidatePreview({thumbnail, beforeButton, cache, onHold, onError, signal}) {

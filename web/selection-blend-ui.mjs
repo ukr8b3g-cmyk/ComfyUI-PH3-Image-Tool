@@ -1,4 +1,4 @@
-import {canvas,modifiedRaster} from './render.mjs?v=30111fb71c864e82';
+import {canvas,modifiedRaster} from './render.mjs?v=d65394d90aaafabf';
 
 const el=(tag,cls='',text='')=>Object.assign(document.createElement(tag),{className:cls,textContent:text});
 

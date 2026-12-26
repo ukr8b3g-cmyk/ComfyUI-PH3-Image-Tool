@@ -1,5 +1,5 @@
 import {ensureCutoutModel} from './cutout-model.mjs?v=3b9f084436a5e910';
-import {canvas,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=30111fb71c864e82';
+import {canvas,exportCanvas,layerSelectionMask,toBlob} from './render.mjs?v=d65394d90aaafabf';
 import {maskBounds} from './selection.mjs?v=01bc95baa1764cb1';
 import {COMIC_DEFAULTS,COMIC_STYLES,comicAsync,processComic} from './comic-engine.mjs?v=01bc95baa1764cb1';
 import {cutoutAsync} from './edge-refine.mjs?v=01bc95baa1764cb1';

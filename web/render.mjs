@@ -3,7 +3,7 @@ import {drawCanvasBackground} from './canvas-background.mjs?v=a593b933d3815a4a';
 import {drawSourceSpeed} from './source-speed.mjs?v=01bc95baa1764cb1';
 import {drawSourceBubble} from './source-bubbles.mjs?v=01bc95baa1764cb1';
 import {drawSourceText} from './source-text.mjs?v=01bc95baa1764cb1';
-import {prepareFonts} from './source-fonts.mjs?v=01bc95baa1764cb1';
+import {prepareFonts} from './source-fonts.mjs?v=e5096be0924cf0bb';
 import {readMask,maskCanvas} from './selection.mjs?v=01bc95baa1764cb1';
 export function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 export const imageRasterKey=l=>(l.mask_asset?l.asset+':'+l.mask_asset:l.asset)+(l.colorize?':tint:'+(l.tintColor||'#ffd42a'):'');
